@@ -50,7 +50,7 @@ async function startWorld(opts) {
     w.log.push({ model: b.model, tools: b.tools, json: !!(b.text && b.text.format), len: input.length, head: input.slice(0, 80), auth: entry.headers.authorization, input });
     if (w.ai.delay) await sleep(w.ai.delay);
     if (w.ai.fail) { const f = typeof w.ai.fail === 'function' ? w.ai.fail(w.log.length) : w.ai.fail; if (f) return send(res, f.status, f.body, f.headers); }
-    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle, gplan: w.ai.gplan, gsec: w.ai.gsec });
+    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle, gplan: w.ai.gplan, gsec: w.ai.gsec, yasak: w.ai.yasak });
     if (out && out.__bad) return send(res, 200, oaMsg('bozuk: ' + out.__bad));
     return send(res, 200, oaMsg(typeof out === 'string' ? out : JSON.stringify(out)));
   });
@@ -77,11 +77,11 @@ async function startWorld(opts) {
     w.log.push({ provider: 'gemini', model, tools: b.tools, json: !!(b.generationConfig && b.generationConfig.responseMimeType), len: input.length, head: input.slice(0, 80), auth: entry.headers['x-goog-api-key'], input });
     if (w.ai.delay) await sleep(w.ai.delay);
     if (w.ai.fail) { const f = typeof w.ai.fail === 'function' ? w.ai.fail(w.log.length) : w.ai.fail; if (f) return send(res, f.status, f.body, f.headers); }
-    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle, gplan: w.ai.gplan, gsec: w.ai.gsec });
+    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle, gplan: w.ai.gplan, gsec: w.ai.gsec, yasak: w.ai.yasak });
     if (out && out.__bad) return send(res, 200, gmMsg('bozuk: ' + out.__bad));
     return send(res, 200, gmMsg(typeof out === 'string' ? out : JSON.stringify(out)));
   });
-  mock.on('gemini.models', (req, res) => send(res, 200, { models: ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-transcribe', 'embedding-x'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: n === 'embedding-x' ? ['embedContent'] : ['generateContent'] })) }));
+  mock.on('gemini.models', (req, res) => send(res, 200, { models: ['gemini-4-argon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-transcribe', 'embedding-x'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: n === 'embedding-x' ? ['embedContent'] : ['generateContent'] })) }));
   // Gemini konuşma sentezi (Interactions): kısa bir WAV döndürür; istekler w.ttsReqs içinde tutulur.
   const tinyWav = (ms) => {
     const rate = 24000, n = Math.round(rate * ms / 1000), b = Buffer.alloc(44 + n * 2);

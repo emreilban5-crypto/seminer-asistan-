@@ -51,7 +51,7 @@ function fakeElectron(over) {
       setPermissionRequestHandler(f) { rec.ses.req = f; }, setPermissionCheckHandler(f) { rec.ses.chk = f; },
       webRequest: { onBeforeSendHeaders(filter, f) { rec.ses.hdrFilter = filter; rec.ses.hdr = f; } },
     } },
-    shell: { openExternal(u) { rec.opened.push(u); return Promise.resolve(); },
+    shell: { openExternal(u) { rec.opened.push(u); return Promise.resolve(); }, openPath: async (p) => { rec.path = p; return over.pathErr || ''; },
       readShortcutLink: (p) => JSON.parse(fs.readFileSync(p, 'utf8')), writeShortcutLink: (p, op, o) => { rec.lnk = (rec.lnk || 0) + 1; assert.equal(op, 'update'); fs.writeFileSync(p, JSON.stringify(o)); return true; } },
     safeStorage: { isEncryptionAvailable: () => over.encrypt !== false, encryptString: (s) => Buffer.from('E1:' + s), decryptString: (b) => b.toString().slice(3) },
     systemPreferences: { askForMediaAccess: async (t) => { rec.asked = t; return over.mediaGranted !== false; } },
@@ -305,7 +305,19 @@ test('özet PDF’i: yeri kullanıcı seçer, ad temizlenir, vazgeçince dosya y
   } finally { await h.close(); }
 });
 
-test('preload: sayfaya yalnızca rpc, onDbChange, openExternal ve savePdf verilir', () => {
+test('yazdır: kâğıt geçici PDF olarak bilgisayarın görüntüleyicisinde açılır; açılamazsa bildirir; yabancı çerçeve kullanamaz', async () => {
+  const dir = tmp(), over = { paths: { temp: dir } }, { h, rec } = await start(over), ev = trustedEvent(rec, h);
+  try {
+    assert.deepEqual(await rec.ipc['seminer:yazdir'](ev, 'Sevr: özet?'), { ok: true });
+    assert.equal(path.basename(rec.path), 'Sevr özet.pdf'); assert.match(fs.readFileSync(rec.path, 'utf8'), /^%PDF/); assert.equal(path.basename(path.dirname(rec.path)), 'SeminerAsistani-yazdir');
+    const ilk = rec.path; await rec.ipc['seminer:yazdir'](ev, 'Kayit'); assert.equal(fs.existsSync(ilk), false, 'eski kâğıt birikmez');
+    fs.mkdirSync(path.join(path.dirname(rec.path), 'Kilitli.pdf')); await rec.ipc['seminer:yazdir'](ev, 'Kilitli'); assert.match(path.basename(rec.path), /^Kilitli [a-z0-9]+\.pdf$/, 'dosya açıksa yeni adla');
+    over.pathErr = 'program yok'; assert.deepEqual(await rec.ipc['seminer:yazdir'](ev, 'x'), { ok: false });
+    rec.path = ''; assert.equal((await rec.ipc['seminer:yazdir']({ sender: {}, senderFrame: { url: 'https://kotu.example/' } }, 'x')).ok, false); assert.equal(rec.path, '');
+  } finally { await h.close(); }
+});
+
+test('preload: sayfaya yalnızca rpc, onDbChange, openExternal, printPdf ve savePdf verilir', () => {
   const calls = { invoke: [], on: [], off: [], exposed: null };
   const fake = {
     contextBridge: { exposeInMainWorld: (n, api) => { calls.exposed = [n, api]; } },
@@ -315,7 +327,8 @@ test('preload: sayfaya yalnızca rpc, onDbChange, openExternal ve savePdf verili
   Module._load = function (req, ...rest) { return req === 'electron' ? fake : orig.call(this, req, ...rest); };
   try { delete require.cache[require.resolve('../electron/preload.js')]; require('../electron/preload.js'); } finally { Module._load = orig; }
   const [name, api] = calls.exposed;
-  assert.equal(name, 'host'); assert.deepEqual(Object.keys(api).sort(), ['onDbChange', 'openExternal', 'rpc', 'savePdf']);
+  assert.equal(name, 'host'); assert.deepEqual(Object.keys(api).sort(), ['onDbChange', 'openExternal', 'printPdf', 'rpc', 'savePdf']);
+  api.printPdf('Özet'); assert.deepEqual(calls.invoke.pop(), ['seminer:yazdir', 'Özet']);
   api.savePdf(5); assert.deepEqual(calls.invoke.pop(), ['seminer:pdf', '5']);
   api.rpc('aiRun', [{ a: 1 }]); api.rpc(123, 'dizi-degil'); api.openExternal('https://example.com/');
   assert.deepEqual(calls.invoke, [['seminer:rpc', 'aiRun', [{ a: 1 }]], ['seminer:rpc', '123', []], ['seminer:open-external', 'https://example.com/']]);

@@ -69,9 +69,9 @@ test('OpenAI: hata kodları ve yeniden deneme', async () => {
   mock.reset(); mock.on('openai.responses', err(429, { error: { message: 'You exceeded your current quota, please check your plan and billing details.', type: 'insufficient_quota', code: 'insufficient_quota' } }));
   r = await run(c, 'x', {}); assert.equal(r.error.code, 'quota'); assert.equal(mock.reqs('openai.responses').length, 1);
   mock.reset(); mock.on('openai.responses', err(429, { error: { message: 'Rate limit reached for requests per minute', type: 'requests', code: 'rate_limit_exceeded' } }, { 'retry-after': '0' }));
-  r = await run(c, 'x', {}); assert.equal(r.error.code, 'rate_limited'); assert.equal(mock.reqs('openai.responses').length, 3);
+  r = await run(c, 'x', {}); assert.equal(r.error.code, 'rate_limited'); assert.equal(mock.reqs('openai.responses').length, 5, 'ilk model üç kez, yedekler birer kez'); c.ai.resetModels();
   mock.reset(); mock.on('openai.responses', err(404, { error: { message: 'The model `zzz` does not exist or you do not have access to it.', code: 'model_not_found' } }));
-  r = await run(c, 'x', {}); assert.equal(r.error.code, 'model_not_found'); assert.equal(mock.reqs('openai.responses').length, 1);
+  r = await run(c, 'x', {}); assert.equal(r.error.code, 'model_not_found'); assert.equal(mock.reqs('openai.responses').length, 3, 'her uygun model bir kez denenir'); assert.match(r.error.message, /denenen: gpt-6\.2-sol, gpt-6-luna, gpt-6\.3-astra/); c.ai.resetModels();
   mock.reset(); mock.on('openai.responses', err(500, { error: { message: 'oops' } }), err(500, { error: { message: 'oops' } }), oaText('sonunda'));
   r = await run(c, 'x', {}); assert.equal(r.ok, true); assert.equal(r.value.text, 'sonunda'); assert.equal(mock.reqs('openai.responses').length, 3);
   mock.reset(); mock.on('openai.responses', err(500, 'not json at all'));
@@ -99,7 +99,7 @@ test('JSON bozuksa bir kez onarım istemi, yine bozuksa invalid_json', async () 
   assert.match(mock.reqs('openai.responses')[1].json.input, /Yalnızca geçerli JSON döndür/);
   mock.reset(); mock.on('openai.responses', oaText('hâlâ düz yazı'));
   r = await run(c, 'ver', { json: true }); assert.equal(r.error.code, 'invalid_json');
-  assert.equal(mock.reqs('openai.responses').length, 2);
+  assert.deepEqual(mock.reqs('openai.responses').map((x) => x.json.model), ['gpt-6.2-sol', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-6-luna'], 'bir başka modelle de denenir, sonra bırakılır');
 });
 
 test('JSON kipi reddedilirse JSON kipsiz yeniden dener', async () => {
@@ -276,7 +276,7 @@ test('bulut sesi: Interactions yolu yoksa (404) generateContent yedeği denenir'
   assert.match(g.json.contents[0].parts[0].text, /Yedek yol\.$/);
   mock.reset(); mock.on('gemini.interactions', err(404, { error: { code: 404, message: 'x', status: 'NOT_FOUND' } })); mock.on('gemini.generate', err(404, { error: { code: 404, message: 'models/zzz is not found', status: 'NOT_FOUND' } }));
   const r2 = await speak(c, { text: 'İkisi de yok.' });
-  assert.equal(r2.ok, false); assert.equal(r2.error.code, 'model_not_found'); assert.match(r2.error.message, /Model bulunamadı/);
+  assert.equal(r2.ok, false); assert.equal(r2.error.code, 'model_not_found'); assert.match(r2.error.message, /kullanılabilir bir model bulunamadı/);
 });
 
 test('bulut sesi: anahtar yok, boş ya da çok uzun metin, kota ve geçici hata', async () => {
@@ -292,7 +292,7 @@ test('bulut sesi: anahtar yok, boş ya da çok uzun metin, kota ve geçici hata'
   assert.equal((await c.rpc('ttsSpeak', [])).error.code, 'bad_request');
   assert.equal(mock.reqs('gemini.interactions').length, 0, 'geçersiz isteklerde sağlayıcıya gidilmez');
   mock.on('gemini.interactions', err(429, { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } }));
-  r = await speak(c, { text: 'Kota' }); assert.equal(r.error.code, 'quota'); assert.equal(mock.reqs('gemini.interactions').length, 1, 'kota hatası yeniden denenmez');
+  r = await speak(c, { text: 'Kota' }); assert.equal(r.error.code, 'quota'); assert.deepEqual(mock.reqs('gemini.interactions').map((x) => x.json.model), ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview'], 'kotası dolan model bir kez denenir, sıradakine geçilir'); assert.match(r.error.message, /10\.00-11\.00/); c.ai.resetModels();
   mock.reset(); mock.on('gemini.interactions', err(500, { error: { message: 'Internal' } }), inter(wavB64(1200, 24000)));
   r = await speak(c, { text: 'Geçici' }); assert.equal(r.ok, true); assert.equal(mock.reqs('gemini.interactions').length, 2);
   mock.reset(); mock.on('gemini.interactions', (req, res) => send(res, 200, { steps: [{ type: 'model_output', content: [{ type: 'text', text: 'ses yok' }] }] }));
@@ -341,7 +341,9 @@ test('gerçek denemede çıkan sorunlar: takılan bağlantı denemesi, arama kot
 test('kaynak anılmaz: “metne göre / yazara göre” temizlenir, kalan kaynak cümleleri denetime takılır; hazır konularda yok', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
   const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
-  const { clean1, ATTRX } = new Function(cut('var ATTR=', 'function tidy(d)') + ';return {clean1,ATTRX}')();
+  const { clean1, ATTRX, YASAK } = new Function(cut('var ATTR=', 'function tidy(d)') + ';return {clean1,ATTRX,YASAK}')();
+  for (const x of ['Şimdi quiz zamanı!', 'Ayrıntısını hocanıza sorun.', 'Bunu hocamıza danışalım.', 'Gerisini salondaki hocanız anlatır.', 'Ben bir yapay zekâ olarak konuşuyorum.', 'Bunu bu seminerde ele almıyoruz.']) assert.ok(YASAK.test(x), x);
+  for (const x of ['Hoca Ahmet Yesevi bu sorunu çözdü.', 'Nasrettin Hoca’ya sormuşlar.', 'Bugün yapay zekâ çağındayız.', 'Hocası ona danıştı.', 'Bu seminerde Sevr’i konuştuk.']) assert.ok(!YASAK.test(x), x);
   for (const [a, b] of [
     ['Metne göre Türkler Asya’dan geldi.', 'Türkler Asya’dan geldi.'], ['Metne göre insanlar 16. yüzyılda geldi.', 'İnsanlar 16. yüzyılda geldi.'],
     ['Savaş bitti. Yazara göre ilk adım buydu.', 'Savaş bitti. İlk adım buydu.'], ['Bu düzen, metne göre, uzun sürdü.', 'Bu düzen, uzun sürdü.'],
@@ -349,8 +351,64 @@ test('kaynak anılmaz: “metne göre / yazara göre” temizlenir, kalan kaynak
     ['Bugün destanları metinde anlatıldığı şekliyle dinledik.', 'Bugün destanları dinledik.']]) assert.equal(clean1(a), b);
   for (const x of ['Metin, bunun önemli olduğunu söyler.', 'Yazar bu görüşü savunuyor.', 'Metinde şöyle geçer: gel.', 'Makalenin yazarı bunu anlatır.', 'PDF’te devamı var.']) assert.ok(ATTRX.test(x), x);
   for (const x of ['Yusuf Akçura bunu savundu.', 'Kâşgarlı Mahmud bunu yazar.', 'Kitabın yazarı kimdir?', 'Bir görüşe göre Hunlar Türktü.', 'Çin kaynakları onları anar.']) assert.ok(!ATTRX.test(x), x);
+  const rs = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'host-rapor.js'), 'utf8'), RP = new Function('return ' + /var RP = (\{[^]*?\n  \});/.exec(rs)[1])();
+  for (const [k, v] of Object.entries(RP)) { assert.ok(!ATTRX.test(v) && !YASAK.test(v) && v.length <= 230 && /düzenlendi\. .+ (?:anlatıldı|duruldu)\.$/.test(v), k + ': ' + v); assert.ok(['sevr', 'anadolu'].includes(k) || fs.existsSync(path.join(__dirname, '..', 'seed', 'packages', k + '.json')), k); }
   const dir = path.join(__dirname, '..', 'seed', 'packages');
   for (const f of fs.readdirSync(dir)) JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).slides.forEach((s, i) => {
-    for (const v of [s.t, s.n, s.q, s.e, ...(s.b || []), ...(s.o || [])]) if (v) { assert.ok(!ATTRX.test(v), f + ' ' + i + ': ' + v); assert.equal(clean1(v), v); }
+    for (const v of [s.t, s.n, s.q, s.e, ...(s.b || []), ...(s.o || [])]) if (v) { assert.ok(!ATTRX.test(v) && !YASAK.test(v), f + ' ' + i + ': ' + v); assert.equal(clean1(v), v); }
   });
+});
+
+// ---------- çalışan modeli kendisi bulma ----------
+const gmodel = (q) => decodeURIComponent(/models\/([^:]+):/.exec(q.url)[1]);
+const LISTE = ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash-tts', 'gemini-4-live', 'gemini-9-flash', 'gemma-4-31b-it'];
+const N404 = { error: { code: 404, message: 'models/x is not found for API version v1beta', status: 'NOT_FOUND' } }, LIM0 = { error: { code: 429, message: 'You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generate_content_free_tier_requests, limit: 0', status: 'RESOURCE_EXHAUSTED' } };
+const DOLU = { error: { code: 429, message: 'You exceeded your current quota, please check your plan and billing details.', status: 'RESOURCE_EXHAUSTED', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } };
+// açık: çalışan modeller; kapali: {model: [durum, gövde]}
+function google(acik, kapali) {
+  mock.on('gemini.models', (q, s) => send(s, 200, { models: LISTE.map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }));
+  mock.on('gemini.generate', (q, s, e) => { const m = gmodel(e), k = kapali && kapali[m]; if (k) return send(s, k[0], k[1]); return acik.includes(m) ? gmText('{"tamam":true}')(q, s) : send(s, 404, N404); });
+}
+const denenen = () => mock.reqs('gemini.generate').map(gmodel);
+
+test('Ücretsiz anahtar: listede görünen ama kapalı olan güçlü model yerine çalışan seçilir, hatırlanır, yeniden açılışta da denenmez', async () => {
+  const c = mk('gemini'); google(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+  let r = await run(c, 'x', { tier: 'complex', json: true }); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.value.model, 'gemini-4-hydrogen');
+  assert.deepEqual(denenen(), ['gemini-4-argon', 'gemini-4-hydrogen']);
+  mock.state.reqs.length = 0; r = await run(c, 'x', { tier: 'complex', json: true }); assert.deepEqual(denenen(), ['gemini-4-hydrogen'], 'kapalı model yeniden denenmez'); assert.equal(mock.reqs('gemini.models').length, 0);
+  assert.deepEqual((await c.rpc('modelState', [])).value.complex, { want: 'gemini-4-argon', use: 'gemini-4-hydrogen', why: 'model_not_found' });
+  const c2 = createCore({ dataDir: c.api.appInfo().dataDir, seedDir: null, retryDelays: [5, 5], version: 't' }); c2.secrets.set('gemini', 'AIza-test-gemini-9999');
+  mock.state.reqs.length = 0; await run(c2, 'x', { tier: 'complex' }); assert.deepEqual(denenen(), ['gemini-4-hydrogen'], 'program kapanıp açılınca da hatırlanır');
+  await c2.rpc('keySet', ['gemini', 'AIza-yeni-anahtar-1']); mock.state.reqs.length = 0; await run(c2, 'x', { tier: 'complex' }); assert.deepEqual(denenen(), ['gemini-4-argon', 'gemini-4-hydrogen'], 'anahtar değişince baştan denenir');
+});
+
+test('Model seçimi: yanlış yazılmış ad, sıfır kota, 403, yoğunluk (503), dakikalık sınır ve yanıtsız model', async () => {
+  let c = mk('gemini'); google(['gemini-3.8-flash']); await c.rpc('settingsSet', [{ models: { gemini: { default: 'gemini-3.8-flahs' } } }]);
+  let r = await run(c, 'x', {}); assert.equal(r.value.model, 'gemini-3.8-flash');
+  for (const k of [[429, LIM0], [429, DOLU], [403, { error: { code: 403, message: 'The caller does not have permission', status: 'PERMISSION_DENIED' } }], [503, { error: { code: 503, message: 'The model is overloaded. Please try again later.', status: 'UNAVAILABLE' } }], [402, { error: { message: 'payment required' } }]]) {
+    c = mk('gemini'); google(['gemini-4-hydrogen'], { 'gemini-4-argon': k }); r = await run(c, 'x', { tier: 'complex' }); assert.equal(r.ok, true, k[0] + JSON.stringify(r)); assert.equal(r.value.model, 'gemini-4-hydrogen');
+  }
+  // yanıt vermeyen model: süre dolunca sıradaki
+  c = mk('gemini'); google(['gemini-4-hydrogen']); const h = mock.state.script['gemini.generate'][0]; mock.on('gemini.generate', (q, s, e) => (gmodel(e) === 'gemini-3.8-flash' ? new Promise(() => {}) : h(q, s, e)));
+  r = { value: await c.ai.run({ input: 'x', opts: { tier: 'default' }, timeoutMs: 150 }) }; assert.equal(r.value.model, 'gemini-4-hydrogen'); mock.state.reqs.length = 0; await run(c, 'x', {}); assert.deepEqual(denenen(), ['gemini-4-hydrogen']);
+  // tanınmayan yeni model adları anahtarın kendi listesinden bulunur; ses, canlı ve gömme modelleri denenmez
+  c = mk('gemini'); google(['gemini-9-flash']); r = await run(c, 'x', { tier: 'complex' }); assert.equal(r.value.model, 'gemini-9-flash'); assert.ok(!denenen().some((m) => /tts|live|gemma/.test(m)), denenen().join());
+});
+
+test('Model seçimi: hepsi doluysa ne zaman yenileneceği söylenir; geçersiz anahtar, ağ ve iptalde başka model denenmez', async () => {
+  let c = mk('gemini'); google([], Object.fromEntries(LISTE.map((m) => [m, [429, DOLU]])));
+  let r = await run(c, 'x', { tier: 'complex' }); assert.equal(r.error.code, 'quota'); assert.match(r.error.message, /Bugünkü kullanım hakkı doldu \(\d+ model denendi\).*10\.00-11\.00/); assert.ok(denenen().length <= 9);
+  c = mk('gemini'); google([]); r = await run(c, 'x', { tier: 'complex' }); assert.equal(r.error.code, 'model_not_found'); assert.match(r.error.message, /kullanılabilir bir model bulunamadı/);
+  c = mk('gemini'); mock.on('gemini.generate', err(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } })); r = await run(c, 'x', {}); assert.equal(r.error.code, 'auth'); assert.equal(denenen().length, 1);
+  c = mk('gemini'); mock.on('gemini.generate', drop()); r = await run(c, 'x', {}); assert.equal(r.error.code, 'network'); assert.equal(new Set(denenen()).size, 1);
+  c = mk('gemini'); mock.on('gemini.generate', () => new Promise(() => {})); const p = run(c, 'x', {}, 'iptal1'); await new Promise((x) => setTimeout(x, 60)); await c.rpc('aiCancel', ['iptal1']); r = await p; assert.equal(r.error.code, 'cancelled'); assert.equal(denenen().length, 1);
+  const { nextReset } = require('../core/ai/models'); assert.equal(new Date(nextReset(Date.UTC(2026, 11, 22, 15, 0))).toISOString(), '2026-12-23T08:05:00.000Z'); assert.equal(new Date(nextReset(Date.UTC(2026, 11, 22, 3, 0))).toISOString(), '2026-12-22T08:05:00.000Z');
+});
+
+test('Ses tanıma ve bulut sesi de çalışan modele geçer; ses aynı önbellek anahtarıyla saklanır', async () => {
+  let c = mk('gemini'); google(['gemini-4-hydrogen'], { 'gemini-3.5-transcribe': [429, LIM0], 'gemini-transcribe-1': [404, N404] });
+  let r = await c.rpc('sttTranscribe', [{ audio: new Uint8Array([9, 9, 9]), mime: 'audio/webm' }]); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(denenen().pop(), 'gemini-4-hydrogen');
+  c = mk('gemini'); mock.on('gemini.interactions', (q, s, e) => (e.json.model === 'gemini-3.8-flash-tts' ? send(s, 429, DOLU) : inter(wavB64(1200, 24000))(q, s, e)));
+  r = await speak(c, { text: 'Birinci cümle.' }); assert.equal(r.ok, true, JSON.stringify(r)); r = await speak(c, { text: 'İkinci cümle.' }); assert.deepEqual(mock.reqs('gemini.interactions').map((x) => x.json.model), ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-lite-tts']);
+  r = await speak(c, { text: 'Birinci cümle.' }); assert.equal(r.value.cached, true); assert.equal(mock.reqs('gemini.interactions').length, 3);
 });

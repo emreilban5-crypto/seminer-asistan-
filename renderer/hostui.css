@@ -208,8 +208,33 @@ html.hx-salon:not(.hx-act){cursor:none}
 .hx-azboya .hx-kh{background:#fff;color:var(--t);border:2mm solid var(--t)}
 .hx-kb{display:flex;gap:3mm;align-items:center;justify-content:center;padding-top:3mm;color:var(--t);font-weight:700;font-size:15pt;min-width:0;text-align:center;line-height:1.15}
 .hx-kb img{height:11mm;max-width:22mm;object-fit:contain}
+/* faaliyet raporu: ölçüler kurumun formundan */
+.hx-kagit .hx-rs{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.hx-kagit .hx-rs label{display:flex;gap:6px;align-items:center}
+.hx-kagit .hx-rs select{min-width:9em;max-width:14em}
+.hx-sheet.hx-raporluk{padding:0;font-family:Cambria,Caladea,Georgia,"Times New Roman",serif;font-weight:700;color:#000}
+.hx-rk{position:relative;width:100%;height:100%}
+.hx-rk>i{position:absolute;background:#000}
+.hx-rk .hx-rb{position:absolute;left:133pt;top:36.6pt;width:318pt;height:93pt;object-fit:contain}
+.hx-rk .hx-re{position:absolute;left:31.9pt;font-size:10.08pt;line-height:1.2;white-space:nowrap}
+.hx-rk .hx-rp4{left:41.3pt;font-size:11.04pt}
+.hx-rk .hx-rg{position:absolute;left:31.25pt;width:527.9pt;text-align:center;font-size:13.93pt;line-height:1.2}
+.hx-rv{position:absolute;left:178pt;width:380.4pt;box-sizing:border-box;padding:0 5pt;display:flex;align-items:center;font-size:12pt;line-height:1.18}
+.hx-rv.hx-rd{align-items:flex-start;padding-top:8pt}
+.hx-rv>div{flex:1;min-width:0;outline:0;overflow-wrap:anywhere;white-space:pre-line;border-radius:2px}
+.hx-rv>div:empty::before{content:attr(data-bos);color:#b3261e;font-weight:400;font-style:italic}
+.hx-rv>[contenteditable]:hover{box-shadow:0 0 0 1.5pt #cfe3f3}
+.hx-rv>[contenteditable]:focus{box-shadow:0 0 0 1.5pt #0b6fb8}
+.hx-rf{position:absolute;width:239.5pt;box-sizing:border-box;border:1.92pt solid #000;border-radius:1pt;background:#fff;overflow:hidden}
+.hx-rf img{display:block;width:100%;height:100%;object-fit:cover}
+.hx-rf img.hx-tam{object-fit:contain}
+.hx-rf .hx-nb button,.hx-rf .hx-rfb{font:600 13px/1.2 system-ui,sans-serif;background:#fff;color:#1b1b1b;border:1px solid #555;border-radius:5px;min-height:32px;padding:4px 9px}
+.hx-rf div.hx-nb{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:5px;justify-content:center;padding:6px;background:rgba(0,0,0,.45);opacity:0}
+.hx-rf:hover div.hx-nb,.hx-rf:focus-within div.hx-nb{opacity:1}
+.hx-rf .hx-rfb{position:absolute;inset:0;width:100%;border:0;background:#f3f6f8;color:#33475a}
 #hx-print{display:none}
 @page{size:A4;margin:12mm 13mm}
+@page rapor{size:A4;margin:0}
 @media print{
 html,body{background:#fff!important;height:auto!important;overflow:visible!important}
 body>*:not(#hx-print){display:none!important}
@@ -219,6 +244,8 @@ body>*:not(#hx-print){display:none!important}
 #hx-print tr{break-inside:avoid}
 #hx-print .hx-ks{height:272mm;margin:0;break-after:page}
 #hx-print .hx-ks:last-child{break-after:auto}
+#hx-print .hx-sheet.hx-raporluk{page:rapor;width:210mm;height:296.8mm;overflow:hidden}
+#hx-print .hx-nb,#hx-print .hx-rv>div:empty::before{display:none!important}
 }
 #hx-sl{width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1.5px solid var(--ink);border-radius:8px;background:var(--sf);color:var(--ink)}
 #hx-sl::backdrop{background:rgba(10,20,30,.55)}

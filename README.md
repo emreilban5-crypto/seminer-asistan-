@@ -11,11 +11,17 @@ Uygulama kendi yapay zekâ katmanını taşır; Claude hesabına ya da başka bi
 3. Ana ekranda dönemi ve haftayı seçin. Her haftanın iki konusundan biri “Önerilen” olarak işaretlidir; konuyu açıp paketi (anlatım, sorular, video) PDF metniyle karşılaştırarak onaylayın, sonra seminere başlayın.
 4. Yeni dönem PDF’i geldiğinde ana ekrandaki dönem ekleme sihirbazından yükleyin. Yeni dönem sıfırdan başlar; önceki dönemler silinmez.
 
-**Model adları:** Varsayılan model adları sağlayıcı belgelerinden alınmıştır ve zamanla değişir. *Bağlantıyı dene* hesabınızda bulunmayan bir ad görürse *Ayarlar → Gelişmiş: model adları* bölümünden düzeltin.
+**Model adları:** Bunlarla uğraşmanız gerekmez. Yazılı model anahtarınızda kapalıysa, günlük hakkı dolduysa ya da yanıt vermiyorsa program sıradaki uygun modeli kendisi dener, çalışanı hatırlar ve sonraki isteklerde onu kullanır (`core/ai/models.js`; metin, ses tanıma ve seslendirme için). Tanımadığı yeni modelleri anahtarın kendi listesinden seçer, bu yüzden bir model ileride kaldırılsa da çalışmayı sürdürür. O anda seçilen model *Ayarlar → Gelişmiş: model adları* bölümünde yazar. Sağlayıcı, anahtar ya da model ayarı değişince bu hafıza sıfırlanır.
+
+**Faaliyet raporu:** Kapanış ekranındaki *Faaliyet raporu* düğmesi ve *Seminer kayıtları* listesindeki *Önizleme*, kurumun tek sayfalık rapor formatını (ölçüler ve başlık kurumun kendi formundan) doldurulmuş olarak açar. Faaliyet adı, katılımcı sayısı ve tarih kayıttan gelir. Açıklama hazır konularda yazılıdır, yeni PDF’lerde paketle birlikte yapay zekâ yazar; video, tartışma ve sorular yalnızca gerçekten yapıldıysa eklenir. İl ve ilçe listeden seçilir (81 il, 973 ilçe), son seçim hatırlanır. Dört fotoğrafı kullanıcı koyar. Bütün yazılar kâğıdın üstünde düzeltilebilir. Kâğıt PDF olarak kaydedilir ya da yazdırılır. Fotoğraflar `rapor` klasöründe, yalnızca bu bilgisayarda durur, hiçbir yere gönderilmez; kayıt silinince onlar da silinir. (`renderer/host-rapor.js`)
+
+**Kurallar yeni PDF’lerde de aynıdır:** Hazır konulardaki bütün kurallar (kaynağın sesi, kaynak anmama, “quiz” yerine “soru”, dinleyiciyi hocaya yönlendirmeme, dışarıda bırakılanlar, soru sayısı ve biçimi, eşitlik bozma cümleleri) yeni PDF’ten hazırlanan paketlere de uygulanır: istemde yazar, paket kaydedilmeden otomatik denetlenir, uymayan yer yeniden yazdırılır. Görseller, takım yarışması, salon modu, özet, kayıt ve soru kapısı her dönemde aynı çalışır.
+
+**Yeni PDF ve ücretsiz anahtar:** Birden çok konu arka arkaya hazırlanırken Google yoğunsa ya da dakikalık sınır dolarsa program bekleyip kendiliğinden yeniden dener. Günlük hak dolarsa durur, hakkın ne zaman yenileneceğini söyler ve *Kalan N konuyu sürdür* düğmesini gösterir. Biten paketler kayıtlıdır; program açık kaldıkça yarım kalan konunun tamamlanmış adımları da yeniden istenmez. Hazırlık sürerken bilgisayar uykuya geçmez.
 
 **Renkler ve logo:** *Ayarlar → Renkler ve logo* düğmesi sekiz hazır renk düzeni (Ülkü Ocakları, Al Bayrak, Kızılelma, Ötüken, Köz, Turkuaz, Bozkır, Lacivert), iki renkle kendi düzeninizi kurma, açık/koyu görünüm, kurum adı ve kurum logosu seçeneklerini sunar. Seçim hemen uygulanır ve bu bilgisayarda saklanır. Yazıların okunaklı kalması için çok açık ya da çok koyu renklerin tonu kendiliğinden ayarlanır. Program Ülkü Ocakları amblemiyle gelir; başka bir logo seçilirse üst şeritte ve (Windows’ta, işaretliyse) masaüstü, Başlat menüsü ve pencere simgesinde o kullanılır.
 
-**Sorular seminerin sonunda:** “Soru sor” yalnızca kapanış ekranında görünür. Cevap; seminer metni, Türkçe Vikipedi’den o anda çekilen bilgi (ücretsiz, anahtar gerekmez; yalnızca sorunun anahtar sözcükleri gönderilir) ve yapay zekânın genel bilgisi harmanlanarak verilir. API anahtarı izin veriyorsa sağlayıcının kendi web araması da kullanılır; izin yoksa kendiliğinden atlanır. Seminerin konusuyla ilgisi olmayan sorular cevaplanmaz; konuyla bağlantılı ama seminerde geçmeyen sorular cevaplanır.
+**Sorular seminerin sonunda:** “Soru sor” yalnızca kapanış ekranında görünür. Cevap; seminer metni, Türkçe Vikipedi’den o anda çekilen bilgi (ücretsiz, anahtar gerekmez; yalnızca sorunun anahtar sözcükleri gönderilir) ve yapay zekânın genel bilgisi harmanlanarak verilir. API anahtarı izin veriyorsa sağlayıcının kendi web araması da kullanılır; izin yoksa kendiliğinden atlanır. Seminerin konusuyla ilgisi olmayan sorular cevaplanmaz: “Nasılsın?” gibi sohbet sözlerini program kendisi tanır, geri kalanı cevaptan önce kısa bir istekle konuya göre ayrılır (`core/web-facts.js`). Aynı alandan (tarih, kültür) olsa bile o seminerin konusuna bağlanmayan sorular da konu dışı sayılır; konunun kendisiyle ilgili ama seminerde geçmeyen sorular cevaplanır.
 
 **Üslup:** Seminerler PDF’in kendi diliyle, tarafsızlaştırılmadan anlatılır. Yeni bir PDF tanıtıldığında önce o PDF’in dili incelenir (dönem kurulumunda “PDF’in üslubu” başlığında görünür), sonra her konunun paketi hazırlanırken o konunun kendi metninin üslubu ayrıca çıkarılır ve bütün metinler bu sesle yazılır. Hakaret, bir topluluğu aşağılayan ya da şiddete çağıran cümleler alınmaz; onay ekranındaki “Pakete alınmayanlar” listesinde görünür.
 
@@ -29,11 +35,11 @@ Uygulama kendi yapay zekâ katmanını taşır; Claude hesabına ya da başka bi
 1. *Kurallar:* sorulardan önce takımlar tanıtılır, kurallar okunur. “Hazırız, başlayalım”.
 2. *Sorular:* 30 saniye konuşulur; “Kartları kaldırın!” denince sözcüler kartını kaldırır, görevli harfleri işaretler (perdede yalnızca “cevap alındı” yazar) ve *Cevabı aç*’a basar. Doğru cevap 10 puandır, yanlışın cezası yoktur; işaret cevap açıldıktan sonra da düzeltilebilir.
 3. *Eşitlik:* birincilik eşitse eşit takımlara doğru/yanlış ek soru sorulur (A doğru, B yanlış; 5 puan, en çok iki kez). Ek sorular onay ekranında görünür. Pakette ek soru yoksa birincilik paylaşılır.
-4. *Sonuç:* kazanan ekranı; puanlar seminer kaydına da yazılır.
+4. *Sonuç:* kazanan ekranı. Puanlar kaydedilmez.
 
 Puan yalnızca doğru cevabı belli olan sorulardan gelir; tartışma puansızdır ve görevlinin konuyu bilmesi gerekmez. Okunan bütün yarışma cümleleri *Sesleri önceden hazırla* kapsamındadır.
 
-**Özet ve kayıt:** *Özeti yazdır* slaytların maddelerini, soruları ve cevaplarını tek A4 sayfaya sığdırır; yazdırılır ya da PDF olarak kaydedilir. Kapanış ekranında katılan kişi sayısı yazılıp *Seminer kaydına ekle*’ye basılırsa tarih, konu, sayı, süre ve varsa takım puanları kaydedilir (kişi adı tutulmaz). Liste ana ekrandaki *Seminer kayıtları* düğmesindedir; yapılan konular takvimde “Yapıldı” rozetiyle görünür.
+**Özet ve kayıt:** *Özeti yazdır* slaytların maddelerini, soruları ve cevaplarını tek A4 sayfaya sığdırır; yazdırılır ya da PDF olarak kaydedilir. *Yazdır*, kâğıdı bilgisayarın PDF görüntüleyicisinde (Windows’ta genellikle Edge) açar; önizleme ve yazıcı seçimi oradadır. Kapanış ekranında katılan kişi sayısı yazılıp *Seminer kaydına ekle*’ye basılırsa tarih, konu, sayı ve süre kaydedilir (kişi adı tutulmaz). Liste ana ekrandaki *Seminer kayıtları* düğmesindedir; yapılan konular takvimde “Yapıldı” rozetiyle görünür.
 
 **Mikrofon:** Sesli soru için işletim sistemi mikrofon iznini ister (macOS: Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon). Konuşurken ekranda “dinleniyor” göstergesi görünür. Konuşma bitince kısa ses kaydı seçili yapay zekâ sağlayıcısına yazıya çevrilmek üzere gönderilir.
 
@@ -70,18 +76,18 @@ npm run dist:mac     # macOS disk görüntüsü (macOS’ta çalıştırın; Int
 
 Kurulum programlarını kendi bilgisayarınızda üretmek zorunda değilsiniz: `.github/workflows/build.yml` GitHub Actions’ta önce birim testlerini Linux’ta çalıştırır, geçerse hem Windows hem macOS için kurulum programını üretir (Actions → *Run workflow* ya da `v0.1.0` gibi bir etiket). Birim testleri Windows ve macOS’ta henüz denenmedi; orada başarısız olurlarsa üretim yine de sürer. Çıktılar iş akışının “Artifacts” bölümünde görünür. Kilit dosyasını eklediyseniz iş akışındaki `npm install` satırını `npm ci` yapın.
 
-GitHub’a tarayıcıdan yüklerken dikkat: depo **Özel (Private)** olmalı (içinde dönem PDF’inden üretilmiş içerik var). Tarayıcıdan tek seferde en çok 100 dosya (her biri en çok 25 MiB) yüklenir; bu klasörde 97 dosya var. `.github` klasörü gizlidir (macOS Finder’da Cmd+Shift+. ile görünür) ve sürükle-bırakta atlanabilir. Yükledikten sonra depoda `.github/workflows/build.yml` dosyasının olduğunu kontrol edin; yoksa *Add file → Create new file* ile dosya adına `.github/workflows/build.yml` yazıp içeriği yapıştırın.
+GitHub’a tarayıcıdan yüklerken dikkat: depo **Özel (Private)** olmalı (içinde dönem PDF’inden üretilmiş içerik var). Tarayıcıdan tek seferde en çok 100 dosya (her biri en çok 25 MiB) yüklenir; bu klasörde 99 dosya var. `.github` klasörü gizlidir (macOS Finder’da Cmd+Shift+. ile görünür) ve sürükle-bırakta atlanabilir. Yükledikten sonra depoda `.github/workflows/build.yml` dosyasının olduğunu kontrol edin; yoksa *Add file → Create new file* ile dosya adına `.github/workflows/build.yml` yazıp içeriği yapıştırın.
 
 **Uçtan uca testler** (gerçek Chromium + gerçek çekirdek + sahte sağlayıcı sunucusu; gerçek API çağrısı yapmaz):
 
 ```
 npm install --no-save playwright      # bir kez
-node test/e2e/run.js                  # A–V senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla, U: görseller, özet, kayıt, V: salon modu ve yarışma)
+node test/e2e/run.js                  # A–W senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla, U: görseller, özet, kayıt, faaliyet raporu, V: salon modu ve yarışma, W: çalışan modeli bulma ve kuyruk)
 node test/e2e/run.js A,B,N            # seçilen senaryolar
 SEMINER_TEST_PDF=/yol/takvim.pdf node test/e2e/run.js   # I senaryosu (yeni dönem sihirbazı) gerçek bir dönem PDF’i ister; verilmezse atlanır
 ```
 
-Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-salon.js`, `host-look.js`, `host-diag.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz. `tools/make-seed.js` pilot sürümün hazır paketlerini tohum klasörüne kopyalar (kaynak klasör komut satırında verilir).
+Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-salon.js`, `host-rapor.js`, `host-look.js`, `host-diag.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz. `tools/make-seed.js` pilot sürümün hazır paketlerini tohum klasörüne kopyalar (kaynak klasör komut satırında verilir).
 
 ## Dağıtmadan önce yapılacaklar
 
@@ -107,7 +113,7 @@ Bu sürüm geliştirme ortamında yalnızca **sahte sağlayıcı sunucularıyla*
 - Gerçek Electron penceresi: ana süreç ve ön yükleme betiği yalnızca sahte Electron nesneleriyle sınandı; gerçek Windows/macOS üzerinde açılış, menü, mikrofon izni ve yazı tipleri elle denenmeli.
 - Kurulum programları ve GitHub Actions üretimi, imzalama/noter onayı.
 - Seçilen logonun Windows kısayoluna uygulanması (sahte kısayol nesneleriyle sınandı).
-- Konu dışı soruların ayırt edilmesi yapay zekânın kararıdır; sahte cevaplarla sınandı, gerçek sorularla denenmeli.
+- Sohbet sözleri dışındaki konu dışı soruların ayırt edilmesi yapay zekânın kararıdır; sahte cevaplarla sınandı, gerçek sorularla denenmeli.
 - Wikimedia görsel araması gerçek arşive karşı denenmedi (belgelerdeki cevap biçimini taklit eden sunucuyla sınandı); gerçek yazıcı, PDF kaydetme penceresi, F11 ve sunum kumandası da elle denenmeli.
 - YouTube gömme (Hata 153) Electron içinde ve Referer ayarı gerçek YouTube’a karşı denenmedi.
 - Gerçek mikrofon ve gürültülü odada konuşma sonu algılama (sabit eşik: 0,015). Sistem kontrolündeki mikrofon denemesi de aynı eşiği kullanır; gerçek mikrofonlarda ayarlanmadı.

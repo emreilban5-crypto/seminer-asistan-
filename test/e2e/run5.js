@@ -78,7 +78,7 @@ module.exports = async function (T) {
     ok('M iki anahtar da dosyada düz metin değil', !keyFile.includes('GEMINIKEY') && !keyFile.includes('ABCDEFGH'));
     ok('M üst şerit: Google Gemini · anahtar kayıtlı', /Google Gemini · anahtar kayıtlı/.test(await p.getAttribute('#hx-bar', 'data-ai')), await p.getAttribute('#hx-bar', 'data-ai'));
     await p.click('#hx-test'); await waitTxt(p, '#hx-testres', 'Bağlantı çalışıyor');
-    ok('M bağlantı denemesi: yalnızca metin üreten 4 model listelendi', /4 model listelendi/.test(await txt(p, '#hx-testres')), await txt(p, '#hx-testres'));
+    ok('M bağlantı denemesi: yalnızca metin üreten 5 model listelendi', /5 model listelendi/.test(await txt(p, '#hx-testres')), await txt(p, '#hx-testres'));
     ok('M deneme isteği Gemini’ye gitti, anahtar x-goog-api-key başlığında', gem().length >= 1 && gem()[gem().length - 1].auth === GKEY, gem().map((c) => c.auth));
     await p.click('#hx-close');
 
@@ -101,7 +101,8 @@ module.exports = async function (T) {
     await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 10000 });
     await T.toEnd(p); await p.click('#qb'); await p.fill('#qi', 'Kurtuluş Savaşı ne zaman başladı?'); const n1 = w.log.length; await p.click('#qs');
     await waitTxt(p, '#qa2', 'Bu olay 1919');
-    const qa = w.log[n1];
+    const qa = w.log.slice(n1).find((x) => /Salondan bir soru geldi/.test(x.input)), kp = w.log[n1];
+    ok('M soru önce hafif modelle konuya göre ayrılır', kp.model === 'gemini-3.5-flash-lite' && /salondan gelen sözü ayırıyorsun/.test(kp.input) && !kp.tools, kp.model);
     ok('M yazılı soru Gemini’de, orta modelle, düz metin olarak, web aramasıyla', qa.provider === 'gemini' && qa.model === 'gemini-3.8-flash' && !qa.json && !!qa.tools, [qa.provider, qa.model]);
     await p.click('#rs'); await p.waitForSelector('.wkc');
 

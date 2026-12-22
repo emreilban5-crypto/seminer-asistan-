@@ -10,9 +10,9 @@ const { PROVIDER_NAMES } = require('./ai/util');
 const HINTS = {
   no_key: 'Ayarlar’dan API anahtarını ekleyin.',
   auth: 'Anahtar yanlış, eksik kopyalanmış ya da iptal edilmiş olabilir. Sağlayıcının sitesinden yeni bir anahtar alıp Ayarlar’a yapıştırın.',
-  quota: 'Hesapta bakiye ya da kota bitmiş olabilir. Sağlayıcının faturalandırma sayfasından kontrol edin.',
+  quota: 'Ücretsiz anahtarda günlük hak dolmuş olabilir; hak her gün Türkiye saatiyle 10.00-11.00 arasında yenilenir. Ücretli hesapta bakiyeyi sağlayıcının sayfasından kontrol edin.',
   rate_limited: 'İstek sınırına takıldı. Bir dakika bekleyip yeniden deneyin.',
-  model_not_found: 'Ayarlar’daki “Gelişmiş: model adları” bölümüne hesabınızdaki güncel model adını yazın (“Bağlantıyı dene” hesabınızdaki adları listeler).',
+  model_not_found: 'Program anahtarınızdaki modelleri sırayla denedi ama hiçbiri açılmadı. Google AI Studio’dan (aistudio.google.com/apikey) yeni bir anahtar alıp Ayarlar’a yapıştırmayı deneyin.',
   network: 'İnternet bağlantınızı, güvenlik duvarını ya da kurum ağındaki vekil sunucuyu (proxy) kontrol edin.',
   timeout: 'Yanıt zamanında gelmedi. İnternetiniz yavaş olabilir; yeniden deneyin.',
   provider_error: 'Sağlayıcı geçici olarak yanıt vermiyor olabilir; biraz sonra yeniden deneyin.',
@@ -112,7 +112,6 @@ function createDiag(d) {
         let r;
         try { r = await d.ai.test({ timeoutMs: 45000 }); } catch (e) { return fromErr(e); }
         if (!r.ok) return res('fail', r.message || 'Bağlantı kurulamadı.', HINTS[r.code] || '', { code: r.code });
-        if (r.missing && r.missing.length) return res('warn', 'Bağlantı çalışıyor ama şu model adları hesabınızın listesinde yok: ' + r.missing.join(', '), HINTS.model_not_found);
         return res('ok', 'Yanıt alındı' + (r.models && r.models.length ? ' · hesabınızda ' + r.models.length + ' model listelendi' : '') + '.');
       },
     },
@@ -123,13 +122,14 @@ function createDiag(d) {
         const one = async (tier) => {
           try {
             const g = await d.ai.run({ id: 'diag-' + tier, input: 'Yalnızca şu JSON nesnesini döndür: {"tamam": true}', opts: { tier, json: true, maxTokens: 2000 }, timeoutMs: 60000 });
-            return g && g.value && typeof g.value === 'object' ? { ok: true } : { ok: false, e: { message: 'Yanıt JSON olarak okunamadı.', code: 'invalid_json' } };
+            return g && g.value && typeof g.value === 'object' ? { ok: true, model: g.model } : { ok: false, e: { message: 'Yanıt JSON olarak okunamadı.', code: 'invalid_json' } };
           } catch (e) { return { ok: false, e }; }
         };
         const [q, c] = await Promise.all([one('quick'), one('complex')]);
         const bad = [['quick', q], ['complex', c]].filter((x) => !x[1].ok);
         const m = Object.assign({}, d.settings.get().models[p]);
-        if (!bad.length) return res('ok', 'Hızlı (' + m.quick + ') ve güçlü (' + m.complex + ') model JSON yanıtı verdi.');
+        const say = (t, x) => names[t] + ': ' + x.model + (x.model !== m[t] ? ' (' + m[t] + ' anahtarınızda kullanılamadığı için program bunu seçti)' : '');
+        if (!bad.length) return res('ok', say('quick', q) + ' · ' + say('complex', c) + '. İkisi de yanıt verdi.');
         const e = bad[0][1].e;
         return res('fail', bad.map((x) => names[x[0]] + ' model (' + m[x[0]] + '): ' + (x[1].e.message || 'hata')).join(' · '), HINTS[e.code] || '', { code: e.code });
       },

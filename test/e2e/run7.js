@@ -128,7 +128,7 @@ module.exports = async function (T) {
       ok('O3 özet “Her şey hazır.”', (await txt(p, '#hx-sys-sum')) === 'Her şey hazır.', await txt(p, '#hx-sys-sum'));
       const m = w.core.settings.get().models.openai;
       const t = await Promise.all(['keys', 'text', 'models', 'search', 'stt', 'tts', 'video'].map((k) => txt(p, '#hx-c-' + k + ' .hx-cd')));
-      ok('O3 ayrıntılar: şifreli saklama, model sayısı, hızlı/güçlü model, arama, ses tanıma, ses, video', /şifreli saklanıyor/.test(t[0]) && /4 model listelendi/.test(t[1]) && t[2].includes('Hızlı (' + m.quick + ') ve güçlü (' + m.complex + ')') && /Arama aracı yanıt verdi/.test(t[3]) && /Ses tanıma hizmeti yanıt verdi/.test(t[4]) && /Bulut sesi çalışıyor \(Kore/.test(t[5]) && /YouTube’a ulaşılıyor/.test(t[6]), t);
+      ok('O3 ayrıntılar: şifreli saklama, model sayısı, hızlı/güçlü model, arama, ses tanıma, ses, video', /şifreli saklanıyor/.test(t[0]) && /4 model listelendi/.test(t[1]) && t[2].includes('Hızlı: ' + m.quick + ' · Güçlü: ' + m.complex + '. İkisi de yanıt verdi') && /Arama aracı yanıt verdi/.test(t[3]) && /Ses tanıma hizmeti yanıt verdi/.test(t[4]) && /Bulut sesi çalışıyor \(Kore/.test(t[5]) && /YouTube’a ulaşılıyor/.test(t[6]), t);
       ok('O3 bulut sesi denemesi tek istek: kısa cümle, Google anahtarı; diske kaydedilmedi', w.ttsReqs.length === 1 && w.ttsReqs[0].text === 'Merhaba, ses denemesi.' && w.ttsReqs[0].key === GKEY && files().length === 0, [w.ttsReqs.length, w.ttsReqs[0], files().length]);
       const aud = w.lastAudio && w.lastAudio.raw ? w.lastAudio.raw.length : 0;
       ok('O3 ses tanıma denemesi tek istek: 1 sn sessiz WAV', (w.transcribeReqs || 0) === 1 && aud > 32000 && aud < 34500, [w.transcribeReqs, aud]);
@@ -308,7 +308,7 @@ module.exports = async function (T) {
       ok('O6 hatadan sonra “Şimdi hazırla” yeniden kullanılabilir; çubuk ve Durdur gizli', await vis(p, '#hx-pgo') && (await txt(p, '#hx-pgo')) === 'Şimdi hazırla' && !(await vis(p, '#hx-pstop')));
       w.tts.fail = { status: 429, body: { error: { message: 'You exceeded your current quota, please check your plan and billing details.', status: 'RESOURCE_EXHAUSTED' } } };
       await p.click('#hx-pgo');
-      await p.waitForFunction(() => /kotası ya da bakiyesi/.test(document.querySelector('#hx-prep .hx-pw').textContent), null, { timeout: 15000 });
+      await p.waitForFunction(() => /Bugünkü ses hakkı doldu/.test(document.querySelector('#hx-prep .hx-pw').textContent), null, { timeout: 15000 });
       ok('O6 kota bitince: günlük ücretsiz hak ve ne zaman yenileneceği yazıyor', /10\.00-11\.00/.test(await txt(p, '#hx-prep .hx-pw')), await txt(p, '#hx-prep .hx-pw'));
       w.tts.fail = null;
       fs.rmSync(sesDir, { recursive: true, force: true }); fs.writeFileSync(sesDir, 'dosya');

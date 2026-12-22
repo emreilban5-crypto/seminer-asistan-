@@ -85,11 +85,13 @@ function pickPrompt(title, slides, cands) {
     JSON.stringify(slides.map((s, i) => ({ slayt: i + 1, baslik: s.t, maddeler: s.b.slice(0, 3), adaylar: cands[i].map((c) => ({ no: c.no, ad: c.n, aciklama: c.d })) })).filter((x) => x.adaylar.length))].join('\n');
 }
 
-function createImages({ dir, store, ai, fetchImpl }) {
+// coll: kayıt koleksiyonu. Rapor fotoğrafları için ikinci bir örnek, ayrı klasör ve ayrı koleksiyonla açılır.
+function createImages({ dir, store, ai, fetchImpl, coll }) {
+  coll = coll || 'gorsel';
   const F = (u, o) => (fetchImpl || fetch)(u, o), jobs = {};
-  const doc = (id) => { const r = store.get('gorsel/' + id); return (r.exists && r.data && r.data.items && typeof r.data.items === 'object') ? r.data.items : {}; };
+  const doc = (id) => { const r = store.get(coll + '/' + id); return (r.exists && r.data && r.data.items && typeof r.data.items === 'object') ? r.data.items : {}; };
   const chk = (id, key) => { if (typeof id !== 'string' || !TOPIC.test(id)) throw bad('Geçersiz konu.'); if (key !== undefined && (typeof key !== 'string' || !KEY.test(key))) throw bad('Geçersiz slayt.'); };
-  const save = (id, items) => { store.set('gorsel/' + id, { items }); };
+  const save = (id, items) => { store.set(coll + '/' + id, { items }); };
   function put(id, key, item) { const it = { ...doc(id) }; if (item) it[key] = item; else delete it[key]; save(id, it); gc(); }
   function write(b) {
     const k = kind(b); if (!k) throw bad('Resim okunamadı. JPG ya da PNG bir resim seçin.');
@@ -101,7 +103,7 @@ function createImages({ dir, store, ai, fetchImpl }) {
   }
   // Hiçbir konuda kullanılmayan dosyaları siler.
   function gc() {
-    const keep = new Set(); for (const d of store.list('gorsel')) for (const x of Object.values((d.data && d.data.items) || {})) keep.add(x && x.f);
+    const keep = new Set(); for (const d of store.list(coll)) for (const x of Object.values((d.data && d.data.items) || {})) keep.add(x && x.f);
     let l = []; try { l = fs.readdirSync(dir); } catch (e) { return; }
     for (const n of l) if (FILE.test(n) && !keep.has(n)) { try { fs.unlinkSync(path.join(dir, n)); } catch (e) { /* sonra silinir */ } }
   }
@@ -195,6 +197,8 @@ function createImages({ dir, store, ai, fetchImpl }) {
       put(id, key, { f: write(Buffer.from(m[1], 'base64')), by: 'user', cap: clean(cap, 90), cr: '', src: '' });
     },
     clear(id, key) { chk(id, key); put(id, key, null); },
+    label(id, key, cap) { chk(id, key); const x = doc(id)[key]; if (x) put(id, key, { ...x, cap: clean(cap, 90) }); },
+    drop(id) { chk(id); store.del(coll + '/' + id); gc(); },
     // Sıradaki adayı koyar; şimdiki görsel listenin sonuna geçer.
     async next(id, key) { chk(id, key); const x = doc(id)[key]; if (!x || !Array.isArray(x.more) || !x.more.length) throw bad('Bu slayt için başka aday yok.', 'not_found'); if (!await place(id, key, x.more.concat(x.cur ? [{ ...x.cur, cap: x.cap }] : []), '')) throw bad('Görsel indirilemedi.', 'network'); },
     find, state,

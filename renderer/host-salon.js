@@ -140,10 +140,14 @@
     else if (e.key === 'Escape' && on) leave();
   });
   HX.onView = function (v) {
-    var was = view; view = v;
+    view = v;
     if (v !== 'play') { leave(); if (v === 'home') RUN = null; }
-    if ((v === 'play') !== (was === 'play')) call('awake', [v === 'play']).catch(function () { /* yalnızca ekranı açık tutar */ });
+    stayAwake();
   };
+  // Seminer ya da paket hazırlama sürerken bilgisayar uykuya geçmesin.
+  var busy = false, awake = false;
+  function stayAwake() { var w = view === 'play' || busy; if (w !== awake) { awake = w; call('awake', [w]).catch(function () { /* yalnızca ekranı açık tutar */ }); } }
+  HX.onJob = function (on1) { busy = !!on1; stayAwake(); };
 
   // ---------- görseller ----------
   var IM = {}, URLS = {}, poll = null;
@@ -152,9 +156,9 @@
     for (var j = 0; j < i; j++) if (slides[j] && !slides[j].k && f(slides[j]) === k) n++;
     return k + (n ? '-' + (n + 1) : '');
   }
-  async function url(f) {
+  async function url(f, rpc) {
     if (URLS[f]) return URLS[f];
-    var d = await call('imageFile', [f]); if (!d) return '';
+    var d = await call(rpc || 'imageFile', [f]); if (!d) return '';
     var m = /^data:([^;]+);base64,(.*)$/.exec(d), b = atob(m[2]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
     return (URLS[f] = URL.createObjectURL(new Blob([u], { type: m[1] })));
   }
@@ -169,15 +173,15 @@
     var c = esc(x.cap) + (x.cr ? (x.cap ? ' ' : '') + '<small>' + esc(x.cr) + '</small>' : '');
     return '<figure class="hx-fig"><img src="' + esc(x.url) + '" alt="' + esc(x.cap || RUN.slides[i].t) + '">' + (c ? '<figcaption>' + c + '</figcaption>' : '') + '</figure>';
   };
-  function shrink(file) {
+  function shrink(file, en) {
     return new Promise(function (ok, no) {
       if (file.size > 40 * 1048576) { no(new Error('Bu dosya çok büyük (en çok 40 MB).')); return; }
       var u = URL.createObjectURL(file), im = new Image();
       im.onload = function () {
-        var k = Math.min(1, 1600 / Math.max(im.naturalWidth || 1, im.naturalHeight || 1)), c = document.createElement('canvas'), g = c.getContext('2d');
+        var k = Math.min(1, (en || 1600) / Math.max(im.naturalWidth || 1, im.naturalHeight || 1)), c = document.createElement('canvas'), g = c.getContext('2d');
         c.width = Math.max(1, Math.round((im.naturalWidth || 800) * k)); c.height = Math.max(1, Math.round((im.naturalHeight || 600) * k));
         g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.87));
+        URL.revokeObjectURL(u); var v = c.toDataURL('image/jpeg', 0.87); ok(en ? { veri: v, oran: c.width / c.height } : v);
       };
       im.onerror = function () { URL.revokeObjectURL(u); no(new Error('Bu dosya resim olarak açılamadı. JPG ya da PNG seçin.')); };
       im.src = u;
@@ -349,7 +353,10 @@
       init: function (card) { HX.ctl.say(SAY.res); askBar(card)('', 'Kapanışa geç', function () { HX.ctl.go(i); }); } };
   }
   // Slayt i gösterilmeden önce araya girecek yarışma ekranı (yoksa null).
+  // Raporda yalnızca gerçekten yapılanlar yazılsın diye video, tartışma ve sorularda geçen süre (saniye) tutulur.
+  function sure(i) { var t = Date.now(), m = RUN.mk; if (m) RUN.sn[m.k] = (RUN.sn[m.k] || 0) + (t - m.at) / 1000; RUN.mk = { k: (RUN.slides[i] && RUN.slides[i].k) || 'anlatim', at: t }; }
   HX.between = function (i) {
+    if (RUN) sure(i);
     if (!RUN || !P.n) return null;
     var s = RUN.slides[i], q = s && s.k === 'quiz'; if (!s) return null;
     if (q && !RUN.intro) { RUN.intro = true; return introScreen(i); }
@@ -388,8 +395,8 @@
   function slNote() { var o = $('hx-slnot'); if (o) o.textContent = SL.start ? 'Seminer salon modunda başlayacak (Ayarlar → Salon modu).' : ''; }
   HX.onApprove = function (ctx) { imgBox(ctx); optBox(ctx); };
   HX.onStart = function (ctx) {
-    RUN = { id: ctx.id, title: ctx.title, week: ctx.week, slides: ctx.slides, imgs: Object.assign({}, IM[ctx.id] || {}), ans: {}, eks: [], tb: 0, at: Date.now(), rec: '' };
-    view = 'play'; call('awake', [true]).catch(function () {});
+    RUN = { id: ctx.id, title: ctx.title, week: ctx.week, slides: ctx.slides, imgs: Object.assign({}, IM[ctx.id] || {}), ans: {}, eks: [], tb: 0, at: Date.now(), rec: '', sn: {}, mk: null };
+    view = 'play'; stayAwake();
     if (SL.start) enter();
   };
 
@@ -399,20 +406,28 @@
     var r = RUN;
     ctx.card.querySelector('.row').appendChild(html('<button type="button" id="hx-oz">Özeti yazdır</button>'));
     $('hx-oz').onclick = function () { openSummary(r); };
-    ctx.card.appendChild(html('<div class="row" id="hx-kyt"><label for="hx-kn">Kaç kişi katıldı?</label><input type="number" id="hx-kn" min="0" max="9999" inputmode="numeric"><button type="button" id="hx-kk">Seminer kaydına ekle</button><span id="hx-ks" role="status"></span></div>'));
+    ctx.card.appendChild(html('<div class="row" id="hx-kyt"><label for="hx-kn">Kaç kişi katıldı?</label><input type="number" id="hx-kn" min="0" max="9999" inputmode="numeric"><button type="button" id="hx-kk">Seminer kaydına ekle</button><button type="button" id="hx-fr">Faaliyet raporu</button><span id="hx-ks" role="status"></span></div>'));
     if (r.n != null) $('hx-kn').value = r.n;
     if (r.rec) { $('hx-kk').textContent = 'Kaydı düzelt'; $('hx-ks').textContent = 'Kayıtlı.'; }
-    $('hx-kk').onclick = async function () {
-      var v = $('hx-kn').value.trim(), n = v === '' ? null : Math.round(+v), L = standing();
-      if (n !== null && !(n >= 0 && n <= 9999)) { $('hx-ks').className = 'hx-bad'; $('hx-ks').textContent = 'Kişi sayısını kontrol edin.'; return; }
+    var kaydet = async function () {
+      var v = $('hx-kn').value.trim(), n = v === '' ? null : Math.round(+v);
+      if (n !== null && !(n >= 0 && n <= 9999)) { $('hx-ks').className = 'hx-bad'; $('hx-ks').textContent = 'Kişi sayısını kontrol edin.'; return false; }
       var id = r.rec || 'k' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
       var d = { at: r.at, id: r.id, t: r.title, w: r.week || '', n: n, sure: Math.max(1, Math.round((Date.now() - r.at) / 60000)) }; if (r.sure) d.sure = r.sure;
-      if (L) d.tk = L.map(function (x) { return { ad: x.ad, p: x.p }; });
       try {
-        await call('dbSet', ['kayitlar/' + id, d]); r.rec = id; r.n = n; r.sure = d.sure;
+        if (r.rec) await call('dbUpdate', ['kayitlar/' + id, { n: n, sure: d.sure }]);  // raporda düzeltilen yazılar korunur
+        else {
+          var yp = HX.rapor ? HX.rapor.yapilan(r.sn, Object.keys(r.ans).some(function (i) { return r.ans[i].open && Object.keys(r.ans[i].t).length; })) : '';
+          if (HX.rapor) d.det = ((await HX.rapor.aciklama(r.id, r.title, r.slides)) + ' ' + yp).trim();
+          await call('dbSet', ['kayitlar/' + id, d]);
+        }
+        r.rec = id; r.n = n; r.sure = d.sure;
         if ($('hx-ks')) { $('hx-ks').className = 'okt'; $('hx-ks').textContent = 'Kayda eklendi: ' + day(r.at) + (n !== null ? ', ' + n + ' kişi.' : '.'); $('hx-kk').textContent = 'Kaydı düzelt'; }
-      } catch (e) { $('hx-ks').className = 'hx-bad'; $('hx-ks').textContent = (e && e.message) || 'Kaydedilemedi.'; }
+        return true;
+      } catch (e) { $('hx-ks').className = 'hx-bad'; $('hx-ks').textContent = (e && e.message) || 'Kaydedilemedi.'; return false; }
     };
+    $('hx-kk').onclick = kaydet;
+    $('hx-fr').onclick = async function () { if (await kaydet()) rapor(r.rec, async function () { try { var x = await call('dbGet', ['kayitlar/' + r.rec]); if (x && x.exists && $('hx-kn')) { r.n = x.data.n; $('hx-kn').value = r.n == null ? '' : r.n; } } catch (e) { /* ekrandaki sayı kalır */ } }); };
     $('hx-kn').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); $('hx-kk').click(); } };
   };
 
@@ -420,21 +435,32 @@
   function brand() { var l = $('hx-logo'), o = $('hx-org'); return { logo: l && l.src || 'simge.png', org: (o && o.textContent) || '' }; }
   function head(sub) { var b = brand(); return '<header><img src="' + esc(b.logo) + '" alt=""><div><b>' + esc(b.org === 'Seminer Asistanı' ? '' : b.org) + '</b><span>' + esc(sub) + '</span></div></header>'; }
   // Önizleme penceresi: içindeki kâğıt yazdırılır ya da PDF olur.
+  async function rapor(id, bitti) { try { await HX.rapor.ac(id, bitti); } catch (e) { var o = $('hx-ks') || document.querySelector('#hx-kayit .hx-kst'); if (o) o.textContent = (e && e.message) || 'Rapor açılamadı.'; } }
   function paper(id, title, body, name, tune) {
     var d = $(id); if (d) d.remove();
     d = document.createElement('dialog'); d.id = id; d.className = 'hx-kagit'; d.setAttribute('aria-label', title);
     d.innerHTML = '<div class="row hx-kbar"><b>' + esc(title) + '</b><button type="button" class="m hx-yaz">Yazdır</button>' + (host && host.savePdf ? '<button type="button" class="hx-pdf">PDF olarak kaydet</button>' : '') + '<button type="button" class="hx-kapat">Kapat</button><span class="hx-kst" role="status"></span></div><div class="hx-kwrap"><div class="hx-sheet">' + body + '</div></div>';
     document.body.appendChild(d);
     var sh = d.querySelector('.hx-sheet'), st = d.querySelector('.hx-kst'), pr = null;
-    var prep = function () { if (pr) pr.remove(); pr = document.createElement('div'); pr.id = 'hx-print'; pr.appendChild(sh.cloneNode(true)); document.body.appendChild(pr); };
+    var ad = function () { return typeof name === 'function' ? name() : name; };
+    var prep = async function () {
+      var o = $('hx-print'); if (o) o.remove(); pr = document.createElement('div'); pr.id = 'hx-print'; pr.appendChild(sh.cloneNode(true)); document.body.appendChild(pr);
+      await Promise.all([].map.call(pr.querySelectorAll('img'), function (i) { return i.decode ? i.decode().catch(function () {}) : null; }));  // görseller açılmadan PDF alınmasın
+    };
     var drop = function () { if (pr) pr.remove(); pr = null; };
     d.addEventListener('close', function () { drop(); d.remove(); });
     d.querySelector('.hx-kapat').onclick = function () { d.close(); };
-    d.querySelector('.hx-yaz').onclick = function () { prep(); window.print(); };
+    d.querySelector('.hx-yaz').onclick = async function () {
+      var b = this; await prep(); if (!host || !host.printPdf) { window.print(); return; }
+      b.disabled = true; st.textContent = 'Kâğıt hazırlanıyor…'; var r = null;
+      try { r = await host.printPdf(ad()); } catch (e) { r = null; }
+      b.disabled = false; if (r && r.ok) { drop(); st.textContent = 'Kâğıt ayrı pencerede açıldı: oradaki yazıcı simgesine ya da Ctrl+P’ye basın.'; return; }
+      st.textContent = 'Kâğıdı açacak bir PDF programı bulunamadı. Yazıcı penceresi de açılmazsa “PDF olarak kaydet”i kullanın.'; await prep(); window.print();
+    };
     var pdf = d.querySelector('.hx-pdf');
     if (pdf) pdf.onclick = async function () {
-      pdf.disabled = true; prep();
-      try { var r = await host.savePdf(name); st.textContent = r && r.ok ? 'Kaydedildi: ' + r.name : r && r.cancelled ? '' : 'PDF kaydedilemedi.' + (r && r.message ? ' ' + r.message : ''); } catch (e) { st.textContent = 'PDF kaydedilemedi.'; }
+      pdf.disabled = true; await prep();
+      try { var r = await host.savePdf(ad()); st.textContent = r && r.ok ? 'Kaydedildi: ' + r.name : r && r.cancelled ? '' : 'PDF kaydedilemedi.' + (r && r.message ? ' ' + r.message : ''); } catch (e) { st.textContent = 'PDF kaydedilemedi.'; }
       drop(); pdf.disabled = false;
     };
     try { var TH = HX.theme; sh.style.setProperty('--k', TH.tokens(JSON.parse(localStorage.getItem('hx:look')), false).ac); } catch (e) { /* varsayılan kırmızı */ }
@@ -478,16 +504,16 @@
   async function loadDone() { try { DONE = {}; (await rows()).forEach(function (r) { if (!DONE[r.id] || DONE[r.id] < r.at) DONE[r.id] = r.at; }); if (HX.ctl) HX.ctl.repaint(); } catch (e) { /* rozetler görünmez */ } }
   HX.doneTag = function (id) { var a = DONE[id]; if (!a) return ''; var t = ''; try { t = new Date(a).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }); } catch (e) { /* tarihsiz */ } return '<span class="tg2 rd hx-yp">Yapıldı' + (t ? ' · ' + esc(t) : '') + '</span>'; };
   HX.onHome = function (card) { var n = $('dbn'); if (!card || !n) return; n.parentNode.insertBefore(html('<div class="row"><button id="hx-log-open">Seminer kayıtları</button></div>'), n.nextSibling); };
-  function team(r) { return Array.isArray(r.tk) && r.tk.length ? r.tk.map(function (x) { return x.ad + ' ' + x.p; }).join(', ') : ''; }
   async function openLog() {
     var L = []; try { L = await rows(); } catch (e) { L = []; }
     var sum = L.reduce(function (n, r) { return n + (r.n || 0); }, 0);
-    var body = head('Seminer kayıtları · ' + day(Date.now())) + '<h1>Yapılan seminerler</h1>' + (L.length ? '<p class="hx-top1">' + L.length + ' seminer, toplam ' + sum + ' katılım</p><table><thead><tr><th>Tarih</th><th>Konu</th><th>Katılan</th><th>Yarışma</th><th class="hx-ek"></th></tr></thead><tbody>' +
-      L.map(function (r) { return '<tr data-id="' + esc(r._) + '"><td>' + esc(day(r.at)) + '</td><td>' + esc(r.t) + '</td><td class="hx-sy">' + (r.n == null ? '–' : esc(r.n)) + '</td><td>' + esc(team(r)) + '</td><td class="hx-ek"><button type="button" class="hx-sil">Sil</button></td></tr>'; }).join('') + '</tbody></table>'
+    var body = head('Seminer kayıtları · ' + day(Date.now())) + '<h1>Yapılan seminerler</h1>' + (L.length ? '<p class="hx-top1">' + L.length + ' seminer, toplam ' + sum + ' katılım</p><table><thead><tr><th>Tarih</th><th>Konu</th><th>Katılan</th><th class="hx-ek">Rapor</th></tr></thead><tbody>' +
+      L.map(function (r) { return '<tr data-id="' + esc(r._) + '"><td>' + esc(day(r.at)) + '</td><td>' + esc(r.ad || r.t) + '</td><td class="hx-sy">' + (r.n == null ? '–' : esc(r.n)) + '</td><td class="hx-ek"><button type="button" class="hx-onz">Önizleme</button> <button type="button" class="hx-sil">Sil</button></td></tr>'; }).join('') + '</tbody></table>'
       : '<p class="hx-top1">Henüz kayıt yok. Seminer bitince kapanış ekranından katılan kişi sayısını yazıp kaydedebilirsiniz.</p>');
     var d = paper('hx-kayit', 'Seminer kayıtları', body, 'Seminer kayitlari');
     d.querySelector('.hx-sheet').classList.add('hx-uzun');
     d.addEventListener('click', async function (e) {
+      var o = e.target.closest && e.target.closest('.hx-onz'); if (o) { rapor(o.closest('tr').dataset.id, function () { if (d.open) { d.close(); openLog(); } }); return; }
       var b = e.target.closest && e.target.closest('.hx-sil'); if (!b) return;
       if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Emin misiniz?'; setTimeout(function () { b.dataset.arm = ''; b.textContent = 'Sil'; }, 4000); return; }
       try { await call('kayitSil', [b.closest('tr').dataset.id]); await loadDone(); d.close(); openLog(); } catch (x) { d.querySelector('.hx-kst').textContent = (x && x.message) || 'Silinemedi.'; }
@@ -495,4 +521,6 @@
   }
   window.addEventListener('hx-db', function (e) { if (e.detail === 'kayitlar') loadDone(); });
   loadDone();
+
+  HX.kagit = { paper: paper, shrink: shrink, url: url, esc: esc, html: html };  // faaliyet raporu (host-rapor.js) kullanır
 })();

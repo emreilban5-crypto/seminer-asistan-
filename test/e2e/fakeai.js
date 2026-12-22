@@ -61,6 +61,7 @@ function answer(input, M) {
       { title: 'Uydurma başlık iki', url: 'https://youtu.be/goodvideo02', channel: 'Kanal İki', why: 'Üniversite kanalı.' },
     ]);
   }
+  if (/salondan gelen sözü ayırıyorsun/.test(input)) { const z = input.slice(input.lastIndexOf('SÖZ:')); return M.kapi ? M.kapi(z) : /köfte|kek/i.test(z) ? 'DISI' : 'KONU'; }
   if (/Salondan bir soru geldi/.test(input) && /\nSORU: .*(köfte|maç)/.test(input)) return /maç/.test(input.slice(input.lastIndexOf('SORU:'))) ? ' **Konu dışı.** Bu sorunun konuyla ilgisi yok.' : 'KONU_DIŞI';
   if (/Salondan bir soru geldi/.test(input)) return 'Metne göre bu olay **1919**’da başladı [1]. ([Vikipedi](https://tr.wikipedia.org/wiki/X))\n\n- Milletimiz *zaferle* çıktı [2, 3].';  // biçim temizlenmeli
   // Slayt görselleri: arama planı ve aday seçimi. M.gorsel ile değiştirilebilir.
@@ -86,7 +87,7 @@ function answer(input, M) {
     if ((m = /SADECE ilk (\d+) slaytı/.exec(input))) to = +m[1]; else if ((m = /SADECE (\d+)\. slayttan (\d+)\. slayda/.exec(input))) { from = +m[1] - 1; to = +m[2]; }
     return { us: 'Bu konunun sesi: coşkulu ve sahiplenen.', om: pk.om, nt: pk.nt, plan: pk.slides.map((s) => ({ t: s.t, odak: 'odak' })), slides: clone(pk.slides).slice(from, to).map((x) => ({ ...x, b: x.b.map((y, i) => (i ? y : 'Metne göre ' + y)) })) };  // sahte yapay zekâ kuralı çiğner; uygulama temizlemeli
   }
-  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, ek: pk.ek, closing: pk.closing });
+  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, ek: pk.ek, closing: (M.yasak ? 'Quiz bitti, ayrıntısını hocanıza sorun. ' : '') + pk.closing, rapor: 'Metne göre ' + title + ' konulu seminer düzenlendi. Başlıklar anlatıldı.' });
   if (/otomatik denetim sorunlar buldu/.test(input)) {
     const items = JSON.parse(/ÖĞELER \(JSON[^\n]*\n(.*)\n/.exec(input)[1]), out = {};
     Object.keys(items).forEach((k) => { const m = /^([sq])(\d+)$/.exec(k); out[k] = m ? clone((m[1] === 's' ? pk.slides : pk.quiz)[+m[2]]) : clone(pk[k]); });

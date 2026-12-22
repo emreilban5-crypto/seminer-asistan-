@@ -26,8 +26,11 @@ module.exports = async function (T) {
       await p.waitForSelector('#sgo', { timeout: 120000 });
       const info = await txt(p, '#app');
       ok('I PDF bu bilgisayarda okundu (pdf.js CSP altında çalıştı): 432 sayfa', /432 sayfa okundu/.test(info), info.slice(0, 300));
-      const n0 = w.log.length;
-      await p.click('#sgo');
+      // sağlayıcı yoğun: kullanıcıdan bir şey istenmez, bekleyip kendisi sürer
+      w.ai.fail = { status: 503, body: { error: { message: 'The model is overloaded.' } } }; await p.click('#sgo');
+      await p.waitForFunction(() => /30 saniye sonra kendiliğinden yeniden denenecek/.test(document.querySelector('#app').textContent), null, { timeout: 30000 });
+      ok('I sağlayıcı yoğunken yeni PDF okuma durmaz, bekler; Durdur düğmesi var', !!(await p.$('#sst')) && !(await p.$('#ssv')));
+      w.ai.fail = null; w.core.ai.resetModels(); const n0 = w.log.length;
       await p.waitForSelector('#ssv', { timeout: 90000 });
       const calls = w.log.slice(n0);
       ok('I üç yapay zekâ çağrısı: takvim, haftalık öneri ve PDF’in üslubu, JSON kipinde', calls.length === 3 && /DİLİNİ VE ÜSLUBUNU incelemek/.test(calls[2].input) && (calls[2].input.match(/^### /gm) || []).length === 8 && /ilk sayfalarının metni/.test(calls[0].input) && /haftalık seminer yapılan/.test(calls[1].input) && calls[0].model === 'gpt-6.3-astra' && calls[1].model === 'gpt-6.2-sol' && calls.every((c) => c.json && !c.tools), calls.map((c) => [c.model, c.json, c.head]));
@@ -104,7 +107,7 @@ module.exports = async function (T) {
     const n0 = w.log.length;
     await p.click('[data-row="soy"] button'); await p.waitForSelector('#go'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 10000 });
     await T.toEnd(p); await p.click('#qb'); await p.fill('#qi', 'Deneme sorusu'); await p.click('#qs'); await waitTxt(p, '#qa2', 'Bu olay', 15000);
-    ok('J yeniden açılıştan sonra soru-cevap çalışıyor (yeni sağlayıcı bağlantısı, kayıtlı anahtarla)', w.log.length === n0 + 1 && w.log[n0].auth === 'Bearer ' + KEY, w.log.slice(n0).map((c) => c.auth));
+    ok('J yeniden açılıştan sonra soru-cevap çalışıyor (yeni sağlayıcı bağlantısı, kayıtlı anahtarla)', w.log.length === n0 + 2 && w.log.slice(n0).every((c) => c.auth === 'Bearer ' + KEY), w.log.slice(n0).map((c) => c.auth));
     await p.click('#rs'); await p.waitForSelector('.wkc');
   }
   T.w = w;
@@ -143,12 +146,17 @@ module.exports = async function (T) {
     ok('K3 geçersiz anahtar: tek istek, “anahtar kabul edilmedi”, şerit açık', w.log.length - n0 === 1 && (await bannerOn()), w.log.length - n0);
     ok('K3 hata mesajında anahtar sızmadı', !/sk-test-ABCDEFGH/.test(await txt(p, 'body')) && !JSON.stringify(w.core.api.settingsGet()).includes('ABCDEFGH'));
     w.ai.fail = { status: 404, body: { error: { message: 'The model `gpt-6.3-astra` does not exist or you do not have access to it.', code: 'model_not_found' } } };
-    await openSoy(); n0 = w.log.length; await regen(/Model bulunamadı/);
-    ok('K4 yanlış model adı: tek istek, “Ayarlar’daki model adını kontrol edin”', w.log.length - n0 === 1 && /model adını/.test(await txt(p, '#je')), await txt(p, '#je'));
+    await openSoy(); n0 = w.log.length; await regen(/kullanılabilir bir model bulunamadı/);
+    ok('K4 hiçbir model açık değil: uygun modeller birer kez denenir, denenenler söylenir', w.log.length - n0 === 3 && /gpt-6\.3-astra, gpt-6\.2-sol, gpt-6-luna/.test(await txt(p, '#je')), [w.log.length - n0, await txt(p, '#je')]);
+    // yalnızca güçlü model kapalı: paket kullanıcıya bir şey sormadan başka modelle hazırlanır
+    w.core.ai.resetModels(); w.ai.fail = (n) => (w.log[n - 1].model === 'gpt-6.3-astra' ? { status: 404, body: { error: { message: 'The model `gpt-6.3-astra` does not exist or you do not have access to it.', code: 'model_not_found' } } } : null);
+    await openSoy(); n0 = w.log.length; await p.click('#rg'); await waitTag(p, 'Paket hazırlama', 5000); await waitTag(p, 'Onay ekranı', 60000);
+    { const l = w.log.slice(n0).map((x) => x.model); ok('K4 güçlü model kapalıysa program çalışanı kendisi bulur; kapalı olanı bir kez dener', l.join() === 'gpt-6.3-astra,gpt-6.2-sol,gpt-6.2-sol,gpt-6.2-sol' && !(await bannerOn()), l); }
+    w.ai.fail = null; w.core.ai.resetModels();
 
     // K5 internet yok: yapay zekâ adresine ulaşılamaz
     w.ai.fail = null; w.core.settings.patch({ baseUrl: { openai: 'http://127.0.0.1:9', gemini: w.mock.url } });
-    await openSoy(); await regen(/İnternet bağlantısı kurulamadı/);
+    before = state(); await openSoy(); await regen(/İnternet bağlantısı kurulamadı/);
     ok('K5 internet yokken anlaşılır mesaj ve kuyruk durdu', !(await p.$('#jst')) && JSON.stringify(state()) === JSON.stringify(before), await txt(p, '#je'));
     w.core.settings.patch({ baseUrl: { openai: w.mock.url, gemini: w.mock.url } });
 

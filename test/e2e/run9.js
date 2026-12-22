@@ -20,24 +20,28 @@ async function ask(T) {
     const tools = []; w.ai.fail = (n) => { const l = w.log[n - 1]; tools.push(!!l.tools); return l.tools ? { status: 429, body: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.' } } } : null; };
     w.log.length = 0; await p.fill('#qi', 'Oğuz Kağan kaç boyun atasıdır?'); await p.click('#qs'); await waitTxt(p, '#qa2', 'Bu olay 1919');
     const an = await txt(p, '#qa2'), last = w.log[w.log.length - 1].input;
-    ok('S web araması kapalı ücretsiz anahtarda da cevap gelir; kullanıcıya hata gösterilmez', tools.join() === 'true,false' && await p.evaluate(() => document.getElementById('hx-banner').hidden), tools);
+    ok('S web araması kapalı ücretsiz anahtarda da cevap gelir; kullanıcıya hata gösterilmez', tools.join() === 'false,true,false' && await p.evaluate(() => document.getElementById('hx-banner').hidden), tools);
     ok('S cevapta bağlantı, dipnot, yıldız ve “metne göre” yok (sesli okunur)', an === 'Bu olay 1919’da başladı. Milletimiz zaferle çıktı.', an);
     ok('S internet bilgisi isteme eklendi: giriş + maddenin ilgili bölümü, ilgisiz bölüm yok', /İNTERNET BİLGİSİ:\n## Oğuz Kağan\n[^]*yirmi dört boy vardır/.test(last) && /## İkinci madde/.test(last) && !/hava durumundan/.test(last) && !/\{\{INTERNET/.test(last));
     ok('S seminer metni de istemde; “hocanıza sorun” demesi yasak', /SEMİNERDE ANLATILANLAR/.test(last) && /PDF METNİ/.test(last) && /geçiştirme/.test(last) && /SORU: Oğuz Kağan kaç boyun atasıdır\?/.test(last));
     ok('S Vikipedi’ye yalnızca anahtar sözcükler gider', wiki[0].q.get('gsrsearch') === 'oğuz kağan boyun atasıdır' && /SeminerAsistani/.test(wiki[0].ua), wiki[0].q.get('gsrsearch'));
     tools.length = 0; await p.fill('#qi', 'Peki Turan ne demek?'); await p.click('#qs'); await T.sleep(100); await p.waitForFunction(() => /1919/.test(document.getElementById('qa2').textContent));
-    ok('S ikinci soruda kapalı olan web araması yeniden denenmez (beklenmez)', tools.join() === 'false', tools);
+    ok('S ikinci soruda kapalı olan web araması yeniden denenmez (beklenmez)', tools.join() === 'false,false', tools);
     // konu dışı soru: cevap verilmez, nazik sabit mesaj
     const OFF = 'Bu soru bugünkü konumuzun dışında. Konumuzla ilgili bir sorunuz varsa seve seve cevaplarım.';
-    ok('S istem: konu adı ve konu dışı kuralı var; şüphede cevaplar', /seminerin konusuyla \(“Türk Soyu ve Türk Dili”\)/.test(last) && /KONU_DIŞI/.test(last) && /emin değilsen konu içi say/.test(last));
+    ok('S istem: konu adı ve konu dışı kuralı var; şüphede cevap verilmez', /seminerin konusuyla \(“Türk Soyu ve Türk Dili”\)/.test(last) && /KONU_DIŞI/.test(last) && /emin değilsen konu dışı say/.test(last));
     for (const q of ['Bana köfte tarifi verir misin?', 'Dünkü maç kaç kaç bitti?']) { await p.fill('#qi', q); await p.click('#qs'); await waitTxt(p, '#qa2', 'konumuzun dışında'); ok('S konu dışı soruya cevap verilmez: ' + q, (await txt(p, '#qa2')) === OFF, await txt(p, '#qa2')); }
+    // sohbet: yapay zekâya hiç sorulmadan aynı sabit mesaj; ilgisiz soruda cevap hiç istenmez
+    { w.log.length = 0; await p.fill('#qi', 'Nasılsın?'); await p.click('#qs'); await waitTxt(p, '#qa2', 'konumuzun dışında'); ok('S “Nasılsın?” sorusuna cevap verilmez, istek harcanmaz', (await txt(p, '#qa2')) === OFF && w.log.length === 0, [await txt(p, '#qa2'), w.log.length]);
+      await p.fill('#qi', 'Kek tarifi ver'); await p.click('#qs'); await T.sleep(150); await waitTxt(p, '#qa2', 'konumuzun dışında'); ok('S ilgisiz soruda yalnızca ayırma isteği gider; konu ve başlıklar istemde', w.log.length === 1 && /Seminerde anlatılan başlıklar: .+ · /.test(w.log[0].input) && /“Türk Soyu ve Türk Dili”/.test(w.log[0].input), w.log.length);
+      await p.fill('#qi', 'Teşekkür ederim'); await p.click('#qs'); await waitTxt(p, '#qa2', '^Rica ederim'); ok('S teşekküre kısa karşılık', w.log.length === 1); }
     ok('S konu dışı mesajı sesli de okunur', (await p.evaluate(() => (window.__spoken || []).join(' '))).includes('konumuzun dışında') || w.ttsReqs.some((x) => /konumuzun dışında/.test(x.text)));
     // internet yoksa bile cevap
     w.wiki = () => Promise.reject(new Error('ağ yok')); w.log.length = 0; await p.fill('#qi', 'Kızılelma nedir?'); await p.click('#qs'); await T.sleep(100); await p.waitForFunction(() => /1919/.test(document.getElementById('qa2').textContent));
     ok('S Vikipedi’ye ulaşılamazsa genel bilgiyle cevap verir', /internetten bilgi alınamadı/.test(w.log[w.log.length - 1].input));
     // arama izni olan anahtar: tek istek, web araması açık
     w.ai.fail = null; w.core.api.keySet('gemini', 'g-anahtar-ucretli-1'); w.log.length = 0; await p.fill('#qi', 'Ergenekon nedir?'); await p.click('#qs'); await T.sleep(100); await p.waitForFunction(() => /1919/.test(document.getElementById('qa2').textContent));
-    ok('S arama izni olan anahtarda web araması da kullanılır', w.log.length === 1 && !!w.log[0].tools, w.log.map((x) => !!x.tools));
+    ok('S arama izni olan anahtarda web araması da kullanılır', w.log.length === 2 && !w.log[0].tools && !!w.log[1].tools, w.log.map((x) => !!x.tools));
     ok('S seminer ekranında “quiz” ve yapay zekâ yazısı yok', !/quiz|yapay zek|gemini/i.test(await p.evaluate(() => document.body.innerText)));
   } finally { await c.close(); await w.close(); }
 }

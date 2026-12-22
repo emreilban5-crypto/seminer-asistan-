@@ -122,17 +122,33 @@ async function run(E, opts) {
     } catch (x) { log('ekran açık tutma: ' + (x && x.message || x)); }
   };
   // Özet ya da kayıt kâğıdını PDF yapar: içerik sayfanın yazdırma görünümüdür, dosya yerini kullanıcı seçer.
+  const pdfName = (name) => String(name || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Seminer';
+  const pdfOf = () => win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
   ipcMain.handle('seminer:pdf', async (e, name) => {
     if (!trusted(e)) return { ok: false, message: 'İzin verilmedi.' };
     try {
-      const safe = String(name || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Seminer';
+      const safe = pdfName(name);
       let dir = ''; try { dir = app.getPath('documents'); } catch (x) { /* varsayılan klasör */ }
       const r = await dialog.showSaveDialog(win, { title: 'PDF olarak kaydet', defaultPath: path.join(dir, safe + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (!r || r.canceled || !r.filePath) return { ok: false, cancelled: true };
       const f = /\.pdf$/i.test(r.filePath) ? r.filePath : r.filePath + '.pdf';
-      fs.writeFileSync(f, await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
+      fs.writeFileSync(f, await pdfOf());
       return { ok: true, name: path.basename(f) };
     } catch (x) { log('pdf: ' + (x && x.message || x)); return { ok: false, message: x && (x.code === 'EBUSY' || x.code === 'EPERM' || x.code === 'EACCES') ? 'Dosya açık olabilir; kapatıp yeniden deneyin.' : '' }; }
+  });
+  // Yazdır: Electron’un yazdırma penceresi her bilgisayarda açılmıyor. Kâğıt geçici bir PDF olarak bilgisayarın kendi
+  // görüntüleyicisinde (Windows’ta Edge) açılır; önizleme, yazıcı seçimi ve yazdırma oradan yapılır.
+  ipcMain.handle('seminer:yazdir', async (e, name) => {
+    if (!trusted(e)) return { ok: false, message: 'İzin verilmedi.' };
+    try {
+      const dir = path.join(app.getPath('temp'), 'SeminerAsistani-yazdir'), safe = pdfName(name), data = await pdfOf();
+      fs.mkdirSync(dir, { recursive: true });
+      for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch (x) { /* hâlâ açık olan dosya kalır */ } }
+      let f = path.join(dir, safe + '.pdf');
+      try { fs.writeFileSync(f, data); } catch (x) { f = path.join(dir, safe + ' ' + Date.now().toString(36) + '.pdf'); fs.writeFileSync(f, data); }
+      const err = await shell.openPath(f); if (err) throw new Error(err);
+      return { ok: true };
+    } catch (x) { log('yazdır: ' + (x && x.message || x)); return { ok: false }; }
   });
   ipcMain.handle('seminer:open-external', (e, url) => {
     if (!trusted(e) || !guard.isSafeExternal(url)) return false;

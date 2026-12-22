@@ -209,11 +209,13 @@ test('Sistem kontrolü: yanlış anahtar, eksik model, kota, arama ve ses hatala
     // eksik model adı → uyarı
     okHandlers(w); w.mock.on('openai.models', (q, s) => send(s, 200, { data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6.2-sol' }] }));
     r = await runAll(w.core);
-    assert.equal(r.text.status, 'warn'); assert.match(r.text.detail, /gpt-6\.3-astra/); assert.match(r.text.hint, /model adı/);
+    assert.equal(r.text.status, 'ok', 'eksik ad artık sorun değil: program uygun modeli kendisi seçer');
+    w.mock.on('openai.responses', (q, s, e) => (e.json.model === 'gpt-6.3-astra' ? send(s, 404, { error: { message: 'The model does not exist', code: 'model_not_found' } }) : send(s, 200, { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"tamam":true}' }] }] })));
+    r = await runAll(w.core); assert.equal(r.models.status, 'ok'); assert.match(r.models.detail, /Güçlü: gpt-6\.2-sol \(gpt-6\.3-astra anahtarınızda kullanılamadığı için program bunu seçti\)/);
     // kota
     okHandlers(w); w.mock.on('openai.responses', (q, s) => send(s, 429, { error: { message: 'You exceeded your current quota, please check your plan and billing details.', code: 'insufficient_quota' } }));
     r = await runAll(w.core);
-    assert.equal(r.text.status, 'fail'); assert.match(r.text.hint, /bakiye|kota/);
+    assert.equal(r.text.status, 'fail'); assert.match(r.text.hint, /bakiye|günlük hak/);
     // arama ve ses tanıma çalışmıyor → yalnızca uyarı (seminer yine yapılır)
     okHandlers(w);
     w.mock.on('openai.responses', (q, s, e) => (e.json.tools ? send(s, 400, { error: { message: 'web_search is not supported' } }) : send(s, 200, { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: e.json.text ? '{"tamam":true}' : 'tamam' }] }] })));

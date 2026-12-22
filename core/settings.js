@@ -28,6 +28,7 @@ function createSettings({ file, providerDefaults }) {
     tts: { gemini: providerDefaults.gemini.tts.model },
     voice: { name: providerDefaults.gemini.tts.defaultVoice, engine: 'gemini', local: 'F1' },  // engine: gemini (bulut) | local (bu bilgisayarda)
     salon: { start: false, ses: 1 },  // salon modu: seminer bu modda başlasın mı; salon sesi 0 normal, 1 güçlü, 2 çok güçlü
+    rapor: { il: '', ilce: '' },  // faaliyet raporunda son seçilen il ve ilçe
     look: { ...THEME.DEFAULT },  // görünüm: renk düzeni, açık/koyu, kendi renkleri, kurum adı
   });
   const merge = (b, o) => {
@@ -39,6 +40,8 @@ function createSettings({ file, providerDefaults }) {
   };
   let cur = merge(base(), readJson(file, {}));
   if (!cur.salon || typeof cur.salon !== 'object' || typeof cur.salon.start !== 'boolean' || ![0, 1, 2].includes(cur.salon.ses)) cur.salon = base().salon;
+  const yer = (x) => !!x && typeof x === 'object' && ['il', 'ilce'].every((k) => typeof x[k] === 'string' && x[k].length <= 40 && !/[\u0000-\u001f\u007f<>]/.test(x[k]));
+  if (!yer(cur.rapor)) cur.rapor = base().rapor;
   cur.look = THEME.norm(cur.look);  // bozuk ya da tanınmayan görünüm ayarı programı kilitlemesin
   return {
     get() { return JSON.parse(JSON.stringify(cur)); },
@@ -61,6 +64,7 @@ function createSettings({ file, providerDefaults }) {
       if (!next.tts || typeof next.tts.gemini !== 'string' || !/^[A-Za-z0-9._:\/-]{1,80}$/.test(next.tts.gemini)) throw Object.assign(new Error('Geçersiz konuşma modeli adı.'), { code: 'invalid_argument' });
       const Z = next.salon;
       if (!Z || typeof Z !== 'object' || typeof Z.start !== 'boolean' || ![0, 1, 2].includes(Z.ses)) throw Object.assign(new Error('Geçersiz salon ayarı.'), { code: 'invalid_argument' });
+      if (!yer(next.rapor)) throw Object.assign(new Error('Geçersiz il ya da ilçe.'), { code: 'invalid_argument' });
       const L = next.look;
       if (!L || typeof L !== 'object' || !THEME.IDS.includes(L.theme) || !THEME.MODES.includes(L.mode)) throw Object.assign(new Error('Geçersiz renk düzeni.'), { code: 'invalid_argument' });
       if (!THEME.HEX.test(L.main) || !THEME.HEX.test(L.accent)) throw Object.assign(new Error('Geçersiz renk.'), { code: 'invalid_argument' });

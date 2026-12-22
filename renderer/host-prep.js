@@ -23,7 +23,7 @@
   var HINT = {
     no_key: 'Ayarlar’dan Google (Gemini) anahtarını ekleyin.',
     auth: 'Google anahtarı kabul edilmedi; Ayarlar’dan kontrol edin.',
-    quota: 'Ücretsiz anahtarda günlük ses hakkı dolmuş olabilir; hak her gün Türkiye saatiyle 10.00-11.00 arasında yenilenir. Hazır parçalar kayıtlı kalır: sonra “Devam et”e basın.',
+    quota: 'Hazır parçalar kayıtlı kalır; hak yenilenince “Devam et”e basın.',
     model_not_found: 'Ayarlar’daki “Gelişmiş: konuşma modeli” adını kontrol edin.',
     network: 'İnternet bağlantınızı kontrol edip “Devam et”e basın; hazır parçalar korunur.',
     timeout: 'Yanıt zamanında gelmedi; “Devam et”e basın, hazır parçalar korunur.',

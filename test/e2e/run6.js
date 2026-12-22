@@ -125,7 +125,7 @@ module.exports = async function (T) {
 
   // 7) hata: tek istek, cihaz sesine dönüş, anlaşılır neden; sonra toparlanma (diskteki sesler hata vermez, o yüzden önce boşaltılır)
   await clearDisk();
-  for (const [code, status, body, re] of [['401', 401, { error: { message: 'API key not valid. Please pass a valid API key.', status: 'UNAUTHENTICATED' } }, /anahtar/i], ['429', 429, { error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }, /kota|limit|bakiye|sınır/i]]) {
+  for (const [code, status, body, re] of [['401', 401, { error: { message: 'API key not valid. Please pass a valid API key.', status: 'UNAUTHENTICATED' } }, /anahtar/i], ['429', 429, { error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }, /ses hakkı doldu/]]) {
     w.tts.fail = { status, body }; w.ttsReqs.length = 0;
     await p.selectOption('#vsel', '__claude__'); await p.evaluate(() => { window.__spoken = []; const b = document.getElementById('hx-banner'); b.hidden = true; b.querySelector('p').textContent = ''; });
     await p.click('#vt'); await p.waitForFunction(() => !document.getElementById('hx-banner').hidden && /Seçilen ses kullanılamadı/.test(document.getElementById('hx-banner').textContent), null, { timeout: 8000 });

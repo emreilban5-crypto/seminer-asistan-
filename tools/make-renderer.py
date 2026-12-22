@@ -96,7 +96,7 @@ ms = list(re.finditer(r'<script>\n(.*?)\n</script>', src, re.S))
 if len(ms) != 1:
     sys.exit(f'HATA: {len(ms)} sade <script> bulundu')
 js = ms[0].group(1)
-tags = ('<script src="host-shim.js"></script>\n<script src="host-speech.js"></script>\n<script src="host-prep.js"></script>\n<script src="host-salon.js"></script>\n'
+tags = ('<script src="host-shim.js"></script>\n<script src="host-speech.js"></script>\n<script src="host-prep.js"></script>\n<script src="host-salon.js"></script>\n<script src="host-rapor.js"></script>\n'
         '<script src="app.js"></script>\n<script src="hostui.js"></script>\n<script src="host-look.js"></script>\n<script src="host-diag.js"></script>')
 src = src[:ms[0].start()] + tags + src[ms[0].end():]
 

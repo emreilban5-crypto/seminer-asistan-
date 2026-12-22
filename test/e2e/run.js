@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const { startWorld, HOST_INIT, sleep } = require('./world');
 const fake = require('./fakeai');
 
-const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S,U,V').split(',');
+const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S,U,V,W').split(',');
 const PDF = process.env.SEMINER_TEST_PDF || path.join(__dirname, '..', 'fixtures', 'takvim.pdf');
 const KEY = 'sk-test-ABCDEFGH12345';
 const results = [];
@@ -89,7 +89,7 @@ function makeWav(file, toneSec, silenceSec) {
       ok('B bağlantı denemesi: yanıt alındı, 4 model listelendi', /4 model listelendi/.test(await txt(p, '#hx-testres')), await txt(p, '#hx-testres'));
       ok('B istek başlığında anahtar var (yalnızca ana süreçten)', auth === 'Bearer ' + KEY, auth);
       w.mock.on('openai.models', (req, res) => require('../mockprov').send(res, 200, { data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6.2-sol' }] }));
-      await p.click('#hx-test'); await waitTxt(p, '#hx-testres', 'hesabınızın listesinde yok');
+      await p.click('#hx-test'); await waitTxt(p, '#hx-testres', 'listesinde olmayan model');
       ok('B eksik model adı uyarısı', /gpt-6\.3-astra/.test(await txt(p, '#hx-testres')), await txt(p, '#hx-testres'));
       w.ai.fail = { status: 401, body: { error: { message: 'Incorrect API key provided', code: 'invalid_api_key' } } };
       w.mock.on('openai.models', (req, res) => require('../mockprov').send(res, 401, { error: { message: 'Incorrect API key provided', code: 'invalid_api_key' } }));

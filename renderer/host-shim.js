@@ -101,8 +101,8 @@
   };
 
   // ---------- soru-cevap: seminer metni + internet bilgisi (çekirdek harmanlar) ----------
-  HX.qa = async function (prompt, question, topic) {
-    try { return await call('qaAsk', [{ id: 'qa' + Date.now().toString(36), prompt: prompt, question: question, topic: topic }]); }
+  HX.qa = async function (prompt, question, topic, heads) {
+    try { return await call('qaAsk', [{ id: 'qa' + Date.now().toString(36), prompt: prompt, question: question, topic: topic, heads: heads }]); }
     catch (e) { if (e && e.code !== 'cancelled') aiError(e); throw e; }
   };
 

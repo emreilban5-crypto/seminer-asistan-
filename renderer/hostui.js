@@ -66,7 +66,7 @@
       '<p id="hx-keystate" role="status"></p><p><a href="#" id="hx-keylink">Anahtarı nereden alırım?</a></p></section>' +
       '<section><h3>Bağlantı</h3><div class="hx-row"><button type="button" id="hx-test">Bağlantıyı dene</button></div><p id="hx-testres" class="mu" role="status"></p></section>' +
       '<details id="hx-adv"><summary>Gelişmiş: model adları</summary>' +
-      '<p class="mu">Model adları sağlayıcıya göre zamanla değişir. Bağlantı denemesi hesabınızda bulunmayan bir ad görürse burada düzeltin.</p>' +
+      '<p class="mu">Bunları değiştirmeniz gerekmez. Yazılı model anahtarınızda açık değilse, günlük hakkı dolduysa ya da yanıt vermiyorsa program çalışan başka bir modeli kendisi seçer.</p><p id="hx-mnow" class="mu"></p>' +
       '<div class="hx-grid"><label>Güçlü model (paket hazırlama, denetim)<input type="text" id="hx-m-complex" spellcheck="false"></label>' +
       '<label>Standart model (öneri, düzeltme, soru-cevap)<input type="text" id="hx-m-default" spellcheck="false"></label>' +
       '<label>Hızlı model (kısa işler)<input type="text" id="hx-m-quick" spellcheck="false"></label>' +
@@ -144,6 +144,7 @@
   function paintModels() {
     var p = S.settings.provider, m = Object.assign({}, S.providers[p].models, (S.settings.models && S.settings.models[p]) || {});
     ['complex', 'default', 'quick'].forEach(function (t) { $('hx-m-' + t).value = m[t] || ''; });
+    paintNow();
     $('hx-m-stt').value = (S.settings.stt && S.settings.stt[p]) || S.providers[p].stt || '';
   }
   function paintVoice() {
@@ -247,6 +248,11 @@
       if (r.ok && r.models && r.models.length) o.textContent += ' (' + r.models.length + ' model listelendi.)';
     } catch (e) { o.className = 'hx-bad'; o.textContent = e.message || 'Deneme başarısız.'; }
     b.disabled = false;
+  }
+  // Şu anda gerçekte kullanılan modeller (yazılandan farklıysa)
+  async function paintNow() {
+    var o = $('hx-mnow'), N = { complex: 'güçlü', 'default': 'standart', quick: 'hızlı' }; if (!o) return;
+    try { var m = await call('modelState', []), d = Object.keys(N).filter(function (t) { return m[t] && m[t].use !== m[t].want; }); o.textContent = d.length ? 'Şu anda programın seçtiği: ' + d.map(function (t) { return N[t] + ' iş için ' + m[t].use; }).join(', ') + '.' : ''; } catch (e) { o.textContent = ''; }
   }
   async function saveModels() {
     var p = S.settings.provider, o = $('hx-mres'), models = {}, stt = {};

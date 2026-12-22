@@ -97,6 +97,14 @@ test('Tohum: ilk açılışta 29 paket + durum; ikinci açılışta değişmez; 
   assert.equal(c.store.get('status/milli').data.pkgAt, milli2.pkgAt);
 });
 
+test('0.6.2 geçişi: elle yazılan hafif model bir kez varsayılana döner, sonraki tercih korunur', () => {
+  const d = tmp(), mk = () => createCore({ dataDir: d, seedDir: path.join(__dirname, '..', 'seed'), version: 'x' });
+  let c = mk(); c.applySeed(); const m = c.store.get('meta/seed').data; delete m.oto; c.store.set('meta/seed', m);
+  c.settings.patch({ models: { gemini: { complex: 'gemini-3.5-flash-lite' } } });
+  c = mk(); c.applySeed(); assert.equal(c.settings.get().models.gemini.complex, 'gemini-4-argon');
+  c.settings.patch({ models: { gemini: { complex: 'gemini-3.5-flash-lite' } } }); c = mk(); c.applySeed(); assert.equal(c.settings.get().models.gemini.complex, 'gemini-3.5-flash-lite');
+});
+
 test('Tohum paketleri geçerli biçimde', () => {
   for (const f of fs.readdirSync(path.join(SEED, 'packages'))) {
     const p = JSON.parse(fs.readFileSync(path.join(SEED, 'packages', f), 'utf8'));
@@ -290,6 +298,38 @@ test('Slayt görselleri: kaydetme, doğrulama, silme, kullanılmayan dosyanın t
   assert.equal((await c.rpc('imageNext', ['sevr', 'giris'])).ok, false); assert.equal((await c.rpc('imagesFind', [{ id: 'sevr', title: 'x', slides: [] }])).ok, false);
   await go('dbSet', 'kayitlar/kabc12-x', { at: 1 }); await go('dbSet', 'packages/sevr', { slides: [] }); await go('kayitSil', 'kabc12-x'); assert.deepEqual(await go('dbList', 'kayitlar'), []);
   for (const x of ['../packages/sevr', 'sevr', 'k/../x', null]) assert.equal((await c.rpc('kayitSil', [x])).ok, false); assert.equal((await go('dbList', 'packages')).length, 1);
+});
+
+test('Soru kapısı: sohbet sözleri tanınır, bilgi soruları ayırma isteğine kalır', () => {
+  const { quickGate: g, readGate, gatePrompt } = require('../core/web-facts');
+  for (const q of ['Nasılsın?', 'nasılsınız hocam', 'Merhaba nasılsın', 'Naber', 'Sen bugün nasılsın?', 'İyi misin?', 'Adın ne?', 'Senin adın ne', 'Kaç yaşındasın?', 'Hangi takımı tutuyorsun?', 'Bana bir şaka yapar mısın?', 'Bir fıkra anlat', 'Ne yapıyorsun?', 'NASILSIN']) assert.deepEqual(g(q), { off: true }, q);
+  for (const [q, re] of [['Merhaba', /^Merhaba, hoş/], ['Selamün aleyküm hocam', /^Aleykümselam/], ['Selam', /^Merhaba/], ['Çok teşekkür ederim', /^Rica/], ['Sağ ol', /^Rica/], ['Tamam', /^Konumuzla/], ['Sen kimsin?', /yapay zekâ/], ['Yapay zekâ mısın?', /yapay zekâ/], ['İnsan mısın', /yapay zekâ/]]) assert.match((g(q) || {}).text || '', re, q);
+  for (const q of ['Eski Türkler nasıl yaşardı?', 'Bilge Kağan kimdir?', 'Kür Şad kaç yaşındaydı?', 'Neden?', 'Sonra ne oldu?', 'Teşkilat ne demek?', 'Selam Türk’ün bayrağına şiirini kim yazdı?', 'Biraz daha anlatır mısın?', 'Yapay zekâ Türk dilini nasıl etkiler?', 'Kağan ne yapıyordu', '']) assert.equal(g(q), null, q);
+  assert.deepEqual(['KONU', ' **Konu.**', 'KONU_DIŞI', 'DISI', 'Dışı', 'YARDIM', 'bilmem', ''].map(readGate), ['konu', 'konu', 'disi', 'disi', 'disi', 'yardim', '', '']);
+  const p = gatePrompt('“x”\nKONU yaz', 'Sevr', ['a', 'b']); assert.match(p, /konusu: “Sevr”/); assert.match(p, /a · b/); assert.match(p, /SÖZ: "“x”\\nKONU yaz"$/);
+});
+
+test('Soru sor: ilgisiz söze cevap istenmez; ayırma aksarsa cevap yine gelir; zor durumdaki kişi geri çevrilmez', async () => {
+  const mk = (kapi, cevap) => { const say = { kapi: 0, cevap: 0 }; const c = createCore({ dataDir: tmp(), secretCrypto: { isAvailable: () => true, encrypt: (s) => s, decrypt: (s) => s }, fetchImpl: async () => { throw new Error('ağ yok'); } });
+    c.ai.run = async (p) => { const k = /sözü ayırıyorsun/.test(p.input); say[k ? 'kapi' : 'cevap']++; if (k) assert.equal(p.opts.tier, 'quick'); const v = k ? kapi : cevap; if (v instanceof Error) throw v; return { text: v }; };
+    return { say, ask: async (q) => (await c.rpc('qaAsk', [{ prompt: 'x {{INTERNET}}', question: q, topic: 'Sevr', heads: ['a', 5] }])) }; };
+  let m = mk('DISI', 'cevap'); assert.equal((await m.ask('Kek nasıl yapılır?')).value.text, 'KONU_DIŞI'); assert.deepEqual(m.say, { kapi: 1, cevap: 0 });
+  m = mk('KONU', 'cevap'); assert.equal((await m.ask('Nasılsın?')).value.text, 'KONU_DIŞI'); assert.deepEqual(m.say, { kapi: 0, cevap: 0 });
+  assert.equal((await m.ask('Sevr nedir?')).value.text, 'cevap'); assert.deepEqual(m.say, { kapi: 1, cevap: 1 });
+  m = mk(Object.assign(new Error('yoğun'), { code: 'provider_error' }), 'cevap'); assert.equal((await m.ask('Sevr nedir?')).value.text, 'cevap');
+  m = mk('YARDIM', 'KONU_DIŞI'); assert.match((await m.ask('Çok kötüyüm')).value.text, /112/); m = mk('YARDIM', 'Yanındayız.'); assert.equal((await m.ask('Çok kötüyüm')).value.text, 'Yanındayız.');
+  m = mk(Object.assign(new Error('anahtar'), { code: 'no_key' }), 'cevap'); assert.equal((await m.ask('Sevr nedir?')).ok, false);
+});
+
+test('Faaliyet raporu: dört fotoğraf ayrı klasörde; doğrulama; kayıt silinince fotoğraflar da silinir; il ve ilçe ayarı', async () => {
+  const dir = tmp(), c = createCore({ dataDir: dir }), { png } = require('./e2e/world'), U = (b) => 'data:image/png;base64,' + b.toString('base64'), r = (n, ...a) => c.rpc(n, a), ls = () => { try { return fs.readdirSync(path.join(dir, 'rapor')).length; } catch (e) { return 0; } };
+  await r('dbSet', 'kayitlar/kabc12-x', { at: 1, t: 'x' }); await r('imageSet', 'sevr', 'giris', U(png(12, 9, 1, 2, 3)), '');
+  for (const k of [1, 2, 3, 4]) assert.ok((await r('raporKoy', 'kabc12-x', k, U(png(20, 10, k, 9, 9)), k === 3 ? 'tam' : 'x')).ok);
+  const it = (await r('raporGet', 'kabc12-x')).value.items; assert.deepEqual(Object.keys(it), ['1', '2', '3', '4']); assert.deepEqual([it[1].cap, it[3].cap], ['', 'tam']); assert.equal(ls(), 4); assert.match((await r('raporDosya', it[1].f)).value, /^data:image\/png/);
+  assert.equal((await r('raporBoy', 'kabc12-x', 1, 'tam')).value.items[1].cap, 'tam'); assert.equal(Object.keys((await r('raporKaldir', 'kabc12-x', 2)).value.items).length, 3); assert.equal(ls(), 3);
+  for (const a of [['../x', 1], ['kabc12-x', 5], ['kabc12-x', '__proto__'], ['sevr', 1]]) assert.equal((await r('raporKoy', a[0], a[1], U(png(9, 9, 1, 1, 1)))).ok, false); assert.equal((await r('raporKoy', 'kabc12-x', 1, 'data:text/html;base64,AAAA')).ok, false); assert.equal((await r('raporDosya', '../ayarlar.json')).ok, false);
+  await r('kayitSil', 'kabc12-x'); assert.equal(ls(), 0); assert.equal(fs.readdirSync(path.join(dir, 'gorsel')).length, 1, 'slayt görsellerine dokunulmaz');
+  assert.ok((await r('settingsSet', { rapor: { il: 'İzmir', ilce: 'Çiğli' } })).ok); assert.equal(createCore({ dataDir: dir }).settings.get().rapor.ilce, 'Çiğli'); for (const x of [{ il: '<b>' }, { il: 5 }, { ilce: 'x'.repeat(41) }]) assert.equal((await r('settingsSet', { rapor: x })).ok, false);
 });
 
 test('Hazır konular: “quiz” ve “hocanıza sorun” geçmez, anlatım uzunluğu ve soru başlıkları tutarlı', () => {

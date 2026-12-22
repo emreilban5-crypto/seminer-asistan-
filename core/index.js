@@ -7,13 +7,16 @@ const { createStore } = require('./store');
 const { createSettings, createSecrets, createLogo, PROVIDERS, KEY_NAMES } = require('./settings');
 const { createAI, PROVIDERS: AIP } = require('./ai');
 const { checkVideos, searchVideos } = require('./video');
-const { webFacts } = require('./web-facts');
+const { webFacts, quickGate, gatePrompt, readGate, HELP } = require('./web-facts');
 const { createImages } = require('./images');
 const { createTtsCache } = require('./tts-cache');
 const { createLocalTts, RATE: LOCAL_RATE } = require('./local-tts');
 const { createDiag } = require('./diag');
 
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
+
+// Söz verilen sürede çözülmezse yedek değerle sürer.
+function within(p, ms, late) { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late()), ms); })]).finally(() => clearTimeout(t)); }
 
 function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, version, localTtsOpts }) {
   const providerDefaults = Object.fromEntries(Object.entries(AIP).map(([k, v]) => [k, v.defaults]));
@@ -26,8 +29,11 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
   });
   const ttsCache = createTtsCache({ dir: path.join(dataDir, 'ses') });
   const localTts = createLocalTts({ dir: path.join(dataDir, 'ses-modeli'), fetchImpl, ...(localTtsOpts || {}) });
-  const ai = createAI({ fetchImpl, retryDelays, getSettings: () => settings.get(), getKey: (n) => secrets.get(n), ttsCache, localTts });
+  const ai = createAI({ fetchImpl, retryDelays, getSettings: () => settings.get(), getKey: (n) => secrets.get(n), ttsCache, localTts,
+    loadModels: () => { const r = store.get('meta/modeller'); return r.exists ? r.data : null; }, saveModels: (o) => store.set('meta/modeller', o) });
   const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl });
+  const fotolar = createImages({ dir: path.join(dataDir, 'rapor'), store, coll: 'rapor' });  // faaliyet raporu fotoğrafları: yalnızca bu bilgisayarda
+  const raporNo = (id, key) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id) || (key !== undefined && !/^[1-4]$/.test(String(key)))) throw Object.assign(new Error('Geçersiz rapor.'), { code: 'bad_request' }); };
   const runtime = {};  // yerel sunucu açılınca ana süreç doldurur: {port, preferred}
 
   // Hazır paketleri (tohum) ilk açılışta ve sürüm güncellenince yazar; kullanıcının değiştirdiği paketlere dokunmaz.
@@ -50,7 +56,9 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       if (!cur.exists) { put(); added++; }
       else if (applied[id] && applied[id] !== h && sha(JSON.stringify(cur.data)) === applied[id]) { put(); updated++; }
     }
-    store.set('meta/seed', { applied, version: version || '', at: Date.now() });
+    // 0.6.2 öncesinde güçlü model kapalıysa kutuya elle hafif model yazılıyordu; artık çalışanı program seçtiği için bir kez varsayılana döner.
+    if (m.exists && !m.data.oto) { const g = settings.get().models.gemini, d = providerDefaults.gemini.models; if (g.complex === d.quick && d.complex !== d.quick) settings.patch({ models: { gemini: { complex: d.complex } } }); }
+    store.set('meta/seed', { applied, version: version || '', at: Date.now(), oto: 1 });
     return { added, updated };
   }
 
@@ -72,12 +80,13 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       encrypted: secrets.encrypted(),
       providers: Object.fromEntries(Object.entries(AIP).map(([k, v]) => [k, { label: v.label, keyUrl: v.defaults.keyUrl, models: v.defaults.models, stt: v.defaults.stt, tts: v.defaults.tts }])),
     }),
-    settingsSet: (patch) => { settings.patch(patch); return api.settingsGet(); },
+    settingsSet: (patch) => { settings.patch(patch); if (patch && (patch.models || patch.stt || patch.tts || patch.baseUrl)) ai.resetModels(); return api.settingsGet(); },
+    modelState: () => ai.modelState(),
     logoGet: () => logo.get(),
     logoSet: (dataUrl, icon) => { logo.set(dataUrl, icon); return logo.get(); },
     iconState: () => runtime.icon || null,  // masaüstü simgesi değişti mi (ana süreç doldurur)
     logoClear: () => { logo.clear(); return ''; },
-    keySet: (provider, key) => { secrets.set(provider, key); runtime.noSearch = null; return api.settingsGet(); },
+    keySet: (provider, key) => { secrets.set(provider, key); runtime.noSearch = null; ai.resetModels(provider); return api.settingsGet(); },
     keyClear: (provider) => { secrets.clear(provider); return api.settingsGet(); },
     aiRun: (payload) => {
       const p = payload || {};
@@ -98,7 +107,15 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       const q = p || {}, question = String(q.question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
       if (!question || typeof q.prompt !== 'string' || q.prompt.length > 200000) throw Object.assign(new Error('Geçersiz istek.'), { code: 'bad_request' });
       const id = typeof q.id === 'string' ? q.id.slice(0, 80) : undefined, prov = settings.get().provider;
-      const facts = await webFacts(question, q.topic, fetchImpl || fetch).catch(() => []);
+      // Önce soru konuyla ilgili mi? İlgisizse cevap hiç istenmez. Ayırma isteği aksarsa asıl istemdeki kural geçerlidir.
+      const OFF = { text: 'KONU_DIŞI', facts: [], searched: false }, hit = quickGate(question);
+      if (hit) return hit.off ? OFF : { text: hit.text, facts: [], searched: false };
+      const heads = Array.isArray(q.heads) ? q.heads.filter((x) => typeof x === 'string') : [], gid = 'kapi' + Date.now().toString(36);
+      const [facts, gate] = await Promise.all([
+        webFacts(question, q.topic, fetchImpl || fetch).catch(() => []),
+        within(ai.run({ id: gid, input: gatePrompt(question, q.topic, heads), timeoutMs: 8000, noRetry: true, opts: { tier: 'quick' } }).then((r) => readGate(r.text), (e) => { if (['no_key', 'auth'].includes(e && e.code)) throw e; return ''; }), 9000, () => { ai.cancel(gid); return ''; }),
+      ]);
+      if (gate === 'disi') return OFF;
       const input = q.prompt.replace('{{INTERNET}}', () => facts.length ? facts.map((f) => '## ' + f.title + '\n' + f.text).join('\n\n') : '(Şu anda internetten bilgi alınamadı; genel bilginle cevap ver.)');
       const blocked = () => runtime.noSearch && runtime.noSearch.prov === prov && Date.now() < runtime.noSearch.until;
       const run = (webSearch) => ai.run({ id, input, timeoutMs: webSearch ? 35000 : undefined, noRetry: webSearch, opts: { tier: 'default', webSearch, maxTokens: 4000 } });
@@ -111,6 +128,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       }
       const searched = !!r;
       if (!r) r = await run(false);
+      if (gate === 'yardim' && /^[^a-z]*konu/i.test(r.text)) return { text: HELP, facts: [], searched };  // zor durumdaki kişi “konu dışı” diye geri çevrilmez
       return { text: r.text, facts: facts.map((f) => f.title), searched };
     },
     aiCancel: (id) => ai.cancel(String(id)),
@@ -180,7 +198,13 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     imageNext: async (id, key) => { await images.next(id, key); return images.get(id); },
     awake: (on) => { runtime.awake = on === true; return runtime.awake; },  // seminer sürerken ekran kapanmasın (ana süreç uygular)
     // Seminer kaydından tek satır siler (başka koleksiyona dokunmaz)
-    kayitSil: (id) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id)) throw Object.assign(new Error('Geçersiz kayıt.'), { code: 'bad_request' }); return store.del('kayitlar/' + id); },
+    kayitSil: (id) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id)) throw Object.assign(new Error('Geçersiz kayıt.'), { code: 'bad_request' }); const r = store.del('kayitlar/' + id); try { fotolar.drop(id); } catch (e) { /* fotoğrafı yoktu */ } return r; },
+    // Faaliyet raporunun dört fotoğrafı
+    raporGet: (id) => { raporNo(id); return fotolar.get(id); },
+    raporKoy: (id, key, dataUrl, cap) => { raporNo(id, key); fotolar.set(id, String(key), dataUrl, cap === 'tam' ? 'tam' : ''); return fotolar.get(id); },
+    raporBoy: (id, key, cap) => { raporNo(id, key); fotolar.label(id, String(key), cap === 'tam' ? 'tam' : ''); return fotolar.get(id); },
+    raporKaldir: (id, key) => { raporNo(id, key); fotolar.clear(id, String(key)); return fotolar.get(id); },
+    raporDosya: (name) => fotolar.file(name),
     dbGet: (p) => store.get(p),
     dbSet: (p, d) => store.set(p, d),
     dbUpdate: (p, d) => store.update(p, d),

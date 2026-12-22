@@ -1,5 +1,5 @@
 'use strict';
-// Sayfaya yalnızca dört işlev verilir; Node, dosya sistemi ya da anahtarlar sayfaya hiç ulaşmaz.
+// Sayfaya yalnızca beş işlev verilir; Node, dosya sistemi ya da anahtarlar sayfaya hiç ulaşmaz.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('host', {
@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('host', {
     return () => ipcRenderer.removeListener('seminer:db', h);
   },
   savePdf: (name) => ipcRenderer.invoke('seminer:pdf', String(name)),  // yazdırma görünümünü PDF yapar; yeri kullanıcı seçer
+  printPdf: (name) => ipcRenderer.invoke('seminer:yazdir', String(name)),  // yazdırma görünümünü bilgisayarın PDF görüntüleyicisinde açar
   openExternal: (url) => ipcRenderer.invoke('seminer:open-external', String(url)),
 });
