@@ -257,11 +257,48 @@ test('İnternet bilgisi: anahtar sözcükler, sonuç yoksa genişletme, konuyla 
   r = await webFacts('Kızılelma', '', f((k) => [page('Kızılelma', 'a'.repeat(99) + ' ' + 'kızılelma bilgisi '.repeat(400))])); assert.ok(r[0].text.length < 3500);
 });
 
+test('Salon ayarı: doğrulanır, kalıcıdır; bozuk kayıt varsayılana döner', async () => {
+  const dir = tmp(), c = createCore({ dataDir: dir }); assert.deepEqual(c.settings.get().salon, { start: false, ses: 1 });
+  assert.ok((await c.rpc('settingsSet', [{ salon: { start: true } }])).ok); assert.ok((await c.rpc('settingsSet', [{ salon: { ses: 2 } }])).ok); assert.deepEqual(createCore({ dataDir: dir }).settings.get().salon, { start: true, ses: 2 });
+  for (const b of [{ ses: 3 }, { ses: '1' }, { start: 'evet' }, null, 5]) assert.equal((await c.rpc('settingsSet', [{ salon: b }])).ok, false, JSON.stringify(b)); assert.deepEqual(c.settings.get().salon, { start: true, ses: 2 });
+  fs.writeFileSync(path.join(dir, 'ayarlar.json'), JSON.stringify({ salon: { start: 'x', ses: 9 } })); assert.deepEqual(createCore({ dataDir: dir }).settings.get().salon, { start: false, ses: 1 });
+});
+
+test('Görsel arşivi: lisans, kutsal kişi tasviri ve uygunsuz içerik süzgeci', () => {
+  const { licence, allowed, candidate } = require('../core/images');
+  const L = (a, b) => licence({ License: a, LicenseShortName: b });
+  assert.deepEqual(L('pd', 'Public domain'), { free: true, name: '' }); assert.deepEqual(L('cc0', 'CC0'), { free: true, name: '' }); assert.deepEqual(L('cc-by-sa-3.0', 'CC BY-SA 3.0'), { free: false, name: 'CC BY-SA 3.0' });
+  for (const x of [['cc-by-nc-2.0', 'CC BY-NC 2.0'], ['cc-by-nd-4.0', 'CC BY-ND 4.0'], ['', 'Fair use'], ['gfdl', 'GFDL'], [undefined, undefined]]) assert.equal(L(...x), null, String(x));
+  for (const t of ['Prophet Muhammad at the Kaaba, Siyer-i Nebi', 'Hz. Muhammed tasviri', 'Miniature of Muhammad in a mosque', 'Jesus and disciples', 'Execution of prisoners', 'Nude study']) assert.equal(allowed(t, ''), false, t);
+  for (const t of ['Prophet\'s Mosque in Medina', 'Mescid-i Nebevi, Hz. Muhammed camisi', 'Mehmed the Conqueror portrait', 'Mustafa Kemal Atatürk', 'Christian Science Monitor map', 'Orkhon inscriptions']) assert.equal(allowed(t, ''), true, t);
+  assert.equal(allowed('Flag', 'nazi-symbol'), false);
+  const P = (o, m) => candidate({ title: 'File:Deneme_harita.svg', imageinfo: [{ width: 1000, height: 700, mime: 'image/svg+xml', url: 'https://upload.wikimedia.org/a.svg', thumburl: 'https://upload.wikimedia.org/t/1280px-a.svg.png', extmetadata: { License: { value: 'cc-by-sa-4.0' }, LicenseShortName: { value: 'CC BY-SA 4.0' }, Artist: { value: '<a href="x">Ay&#351;e &amp; <b>Ali</b></a>' }, ImageDescription: { value: '<div>Bir <i>harita</i></div>' }, ...m }, ...o }] });
+  const c = P(); assert.equal(c.u, 'https://upload.wikimedia.org/t/1280px-a.svg.png'); assert.equal(c.cr, 'Ayşe & Ali / CC BY-SA 4.0'); assert.equal(c.d, 'Bir harita'); assert.equal(c.n, 'Deneme harita');
+  assert.equal(P({ thumburl: 'http://upload.wikimedia.org/x.png' }), null); assert.equal(P({ thumburl: 'https://kotu.example/x.png' }), null); assert.equal(P({ mime: 'video/webm' }), null); assert.equal(P({ width: 5000, height: 700 }), null);
+  assert.equal(P({ mime: 'image/jpeg', width: 300, height: 200 }), null); assert.equal(P({ mime: 'image/jpeg', width: 1200, height: 800, url: 'https://upload.wikimedia.org/a.jpg' }).u, 'https://upload.wikimedia.org/a.jpg', 'küçük asıl dosya olduğu gibi alınır');
+});
+
+test('Slayt görselleri: kaydetme, doğrulama, silme, kullanılmayan dosyanın temizliği; seminer kaydı silme', async () => {
+  const { png } = require('./e2e/world'), dir = tmp(), c = createCore({ dataDir: dir }), U = (b, m) => 'data:image/' + (m || 'png') + ';base64,' + b.toString('base64');
+  const a = png(20, 10, 200, 0, 0), b = png(20, 10, 0, 200, 0), ls = () => fs.readdirSync(path.join(dir, 'gorsel')).length, go = async (n, ...x) => { const r = await c.rpc(n, x); assert.ok(r.ok, n + JSON.stringify(r.error)); return r.value; };
+  let r = await go('imageSet', 'sevr', 'giris', U(a), 'Yazı'); assert.deepEqual(r.items.giris, { f: r.items.giris.f, by: 'user', cap: 'Yazı', cr: '', src: '', more: 0 });
+  assert.equal(await go('imageFile', r.items.giris.f), U(a)); await go('imageSet', 'guz27~sevr', 'giris', U(a), ''); assert.equal(ls(), 1, 'aynı resim bir kez saklanır');
+  await go('imageSet', 'sevr', 'giris', U(b), ''); assert.equal(ls(), 2); await go('imageClear', 'sevr', 'giris'); assert.equal(ls(), 1); assert.deepEqual((await go('imagesGet', 'sevr')).items, {});
+  for (const x of [['../x', 'a', U(a)], ['sevr', '../a', U(a)], ['sevr', 'a', 'data:text/html;base64,AAAA'], ['sevr', 'a', U(Buffer.alloc(200, 65))], ['sevr', 'a', U(a) + '"'], ['sevr', 'a', null]]) assert.equal((await c.rpc('imageSet', x)).ok, false, String(x).slice(0, 40));
+  for (const f of ['../ayarlar.json', 'x.png', '', null, 'a'.repeat(40) + '.exe']) assert.equal((await c.rpc('imageFile', [f])).ok, false);
+  assert.equal(await go('imageFile', 'a'.repeat(40) + '.png'), '', 'dosya yoksa boş');
+  assert.equal((await c.rpc('imageNext', ['sevr', 'giris'])).ok, false); assert.equal((await c.rpc('imagesFind', [{ id: 'sevr', title: 'x', slides: [] }])).ok, false);
+  await go('dbSet', 'kayitlar/kabc12-x', { at: 1 }); await go('dbSet', 'packages/sevr', { slides: [] }); await go('kayitSil', 'kabc12-x'); assert.deepEqual(await go('dbList', 'kayitlar'), []);
+  for (const x of ['../packages/sevr', 'sevr', 'k/../x', null]) assert.equal((await c.rpc('kayitSil', [x])).ok, false); assert.equal((await go('dbList', 'packages')).length, 1);
+});
+
 test('Hazır konular: “quiz” ve “hocanıza sorun” geçmez, anlatım uzunluğu ve soru başlıkları tutarlı', () => {
   for (const f of fs.readdirSync(path.join(SEED, 'packages'))) {
     const p = JSON.parse(fs.readFileSync(path.join(SEED, 'packages', f), 'utf8'));
     assert.ok(!/quiz(?!")/i.test(JSON.stringify(p.slides.map(({ k, ...x }) => x))), f);
     assert.deepEqual(p.slides.filter((s) => s.k === 'quiz').map((s) => s.t), ['Soru 1', 'Soru 2', 'Soru 3', 'Soru 4'], f);
+    const tb = p.slides[p.slides.length - 1].tb; assert.equal(tb.length, 2, f); assert.deepEqual(tb.map((x) => x.d).sort(), [false, true], f);
+    for (const x of tb) { assert.ok(x.c.length <= 125 && !/\?$/.test(x.c) && x.e.startsWith(x.d ? 'Doğru. ' : 'Yanlış. '), f + ' ' + x.c); assert.ok(!/metne göre|yazara göre|quiz/i.test(x.c + x.e), f); }
     for (const s of p.slides) assert.ok(!/hocamıza danış|hocanıza|hocamızla/.test(s.n + s.b), f + ' ' + s.t);
   }
 });

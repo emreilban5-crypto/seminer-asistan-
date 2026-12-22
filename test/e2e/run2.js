@@ -12,6 +12,7 @@ module.exports = async function (T) {
     const n0 = w.log.length;
     await p.click('#rg'); await waitTag(p, 'Paket hazırlama', 5000); await waitTag(p, 'Onay ekranı', 60000);
     const after = readJson(w, 'packages/soy'), calls = w.log.slice(n0);
+    ok('D yeni hazırlanan pakette iki eşitlik bozma cümlesi var', ((after.slides[after.slides.length - 1] || {}).tb || []).length === 2, after.slides[after.slides.length - 1]);
     ok('D yeni paket yazıldı (sürüm değişti)', after && after.pkgAt !== before.pkgAt, [before && before.pkgAt, after && after.pkgAt]);
     ok('D üç yapay zekâ çağrısı: slayt, quiz, kaynak denetimi', calls.length === 3 && /SLAYTLARINI/.test(calls[0].input) && /BİLGİ SORULARI VE DİĞER/.test(calls[1].input) && /titiz bir kaynak/.test(calls[2].input), calls.map((c) => c.head));
     ok('D hepsi güçlü model, JSON kipinde, anahtarla', calls.every((c) => c.model === 'gpt-6.3-astra' && c.json && c.auth === 'Bearer ' + KEY), calls.map((c) => [c.model, c.json, c.auth]));

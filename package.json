@@ -1,7 +1,7 @@
 {
   "name": "seminer-asistani",
   "productName": "Seminer Asistanı",
-  "version": "0.4.0",
+  "version": "0.6.1",
   "description": "Haftalık seminerleri yapay zekâ ile anlatan, video izleten ve bilgi soruları soran masaüstü uygulaması",
   "author": "Seminer Asistanı",
   "license": "UNLICENSED",

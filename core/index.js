@@ -8,6 +8,7 @@ const { createSettings, createSecrets, createLogo, PROVIDERS, KEY_NAMES } = requ
 const { createAI, PROVIDERS: AIP } = require('./ai');
 const { checkVideos, searchVideos } = require('./video');
 const { webFacts } = require('./web-facts');
+const { createImages } = require('./images');
 const { createTtsCache } = require('./tts-cache');
 const { createLocalTts, RATE: LOCAL_RATE } = require('./local-tts');
 const { createDiag } = require('./diag');
@@ -26,6 +27,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
   const ttsCache = createTtsCache({ dir: path.join(dataDir, 'ses') });
   const localTts = createLocalTts({ dir: path.join(dataDir, 'ses-modeli'), fetchImpl, ...(localTtsOpts || {}) });
   const ai = createAI({ fetchImpl, retryDelays, getSettings: () => settings.get(), getKey: (n) => secrets.get(n), ttsCache, localTts });
+  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl });
   const runtime = {};  // yerel sunucu açılınca ana süreç doldurur: {port, preferred}
 
   // Hazır paketleri (tohum) ilk açılışta ve sürüm güncellenince yazar; kullanıcının değiştirdiği paketlere dokunmaz.
@@ -168,6 +170,17 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       } catch (e) { /* sıralama yapılamazsa puan sırası kullanılır */ }
       return list.slice(0, 4);
     },
+    // Slayt görselleri
+    imagesGet: (id) => images.get(id),
+    imagesFind: (p) => images.find(p || {}),
+    imagesState: (id) => images.state(String(id)),
+    imageFile: (name) => images.file(name),
+    imageSet: (id, key, dataUrl, cap) => { images.set(id, key, dataUrl, cap); return images.get(id); },
+    imageClear: (id, key) => { images.clear(id, key); return images.get(id); },
+    imageNext: async (id, key) => { await images.next(id, key); return images.get(id); },
+    awake: (on) => { runtime.awake = on === true; return runtime.awake; },  // seminer sürerken ekran kapanmasın (ana süreç uygular)
+    // Seminer kaydından tek satır siler (başka koleksiyona dokunmaz)
+    kayitSil: (id) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id)) throw Object.assign(new Error('Geçersiz kayıt.'), { code: 'bad_request' }); return store.del('kayitlar/' + id); },
     dbGet: (p) => store.get(p),
     dbSet: (p, d) => store.set(p, d),
     dbUpdate: (p, d) => store.update(p, d),

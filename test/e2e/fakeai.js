@@ -37,13 +37,13 @@ for (const [id, T] of Object.entries(CAL.TOP)) {
   const pk = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (pk.parts > 1) continue;
   const src = PDFTXT[id];
-  const d = { om: ['Deneme: kaynakta polemik bir cümle pakete alınmadı.'], nt: ['Deneme: bir yazım farkı PDF ile karşılaştırılacak.'], slides: [], quiz: [], disc: [], videoq: '', closing: '' };
+  const d = { om: ['Deneme: kaynakta polemik bir cümle pakete alınmadı.'], nt: ['Deneme: bir yazım farkı PDF ile karşılaştırılacak.'], slides: [], quiz: [], disc: [], videoq: '', ek: [], closing: '' };
   for (const s of pk.slides) {
     if (!s.k) d.slides.push({ t: s.t, tg: s.tg, b: s.b, n: s.n, k: bestQuote(s.n, src) });
     else if (s.k === 'quiz') d.quiz.push({ q: s.q, o: s.o, a: s.a, e: s.e, k: bestQuote(s.e + ' ' + s.q, src) });
     else if (s.k === 'disc') d.disc = s.b;
     else if (s.k === 'video') d.videoq = String(s.b[0]).replace(/^Soru:\s*/, '');
-    else if (s.k === 'end') d.closing = s.n;
+    else if (s.k === 'end') { d.closing = s.n; d.ek = s.tb || []; }
   }
   PKG[T.t] = d;
 }
@@ -61,7 +61,19 @@ function answer(input, M) {
       { title: 'Uydurma başlık iki', url: 'https://youtu.be/goodvideo02', channel: 'Kanal İki', why: 'Üniversite kanalı.' },
     ]);
   }
+  if (/Salondan bir soru geldi/.test(input) && /\nSORU: .*(köfte|maç)/.test(input)) return /maç/.test(input.slice(input.lastIndexOf('SORU:'))) ? ' **Konu dışı.** Bu sorunun konuyla ilgisi yok.' : 'KONU_DIŞI';
   if (/Salondan bir soru geldi/.test(input)) return 'Metne göre bu olay **1919**’da başladı [1]. ([Vikipedi](https://tr.wikipedia.org/wiki/X))\n\n- Milletimiz *zaferle* çıktı [2, 3].';  // biçim temizlenmeli
+  // Slayt görselleri: arama planı ve aday seçimi. M.gorsel ile değiştirilebilir.
+  if (/SEMİNER GÖRSELİ PLANI/.test(input)) {
+    const L = JSON.parse(input.slice(input.lastIndexOf('\n') + 1));
+    if (M.gplan) return M.gplan(L);
+    return { slaytlar: L.map((s) => ({ no: s.no, madde: [/Malazgirt/.test(s.baslik) ? 'Malazgirt Savaşı' : s.baslik], ara: ['ara ' + s.no] })) };
+  }
+  if (/SEMİNER GÖRSELİ SEÇİMİ/.test(input)) {
+    const L = JSON.parse(input.slice(input.lastIndexOf('\n') + 1));
+    if (M.gsec) return M.gsec(L);
+    return { sec: L.map((s) => ({ slayt: s.slayt, aday: s.adaylar.map((a) => a.no), yazi: 'Görsel ' + s.slayt })) };
+  }
   if (/DİLİNİ VE ÜSLUBUNU incelemek/.test(input)) return M.style || { ozet: 'Deneme üslubu: sahiplenen, coşkulu ve öğretici bir anlatım.', hitap: ['Yüce Türk Milleti', 'atalarımız'], kavram: ['ülkü', 'töre'], cumle: 'Uzun ve vurgulu cümleler.' };
   // Sistem kontrolünün küçük denemeleri (hızlı/güçlü model JSON’u ve arama)
   if (/Yalnızca şu JSON nesnesini döndür/.test(input)) return { tamam: true };
@@ -74,7 +86,7 @@ function answer(input, M) {
     if ((m = /SADECE ilk (\d+) slaytı/.exec(input))) to = +m[1]; else if ((m = /SADECE (\d+)\. slayttan (\d+)\. slayda/.exec(input))) { from = +m[1] - 1; to = +m[2]; }
     return { us: 'Bu konunun sesi: coşkulu ve sahiplenen.', om: pk.om, nt: pk.nt, plan: pk.slides.map((s) => ({ t: s.t, odak: 'odak' })), slides: clone(pk.slides).slice(from, to).map((x) => ({ ...x, b: x.b.map((y, i) => (i ? y : 'Metne göre ' + y)) })) };  // sahte yapay zekâ kuralı çiğner; uygulama temizlemeli
   }
-  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, closing: pk.closing });
+  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, ek: pk.ek, closing: pk.closing });
   if (/otomatik denetim sorunlar buldu/.test(input)) {
     const items = JSON.parse(/ÖĞELER \(JSON[^\n]*\n(.*)\n/.exec(input)[1]), out = {};
     Object.keys(items).forEach((k) => { const m = /^([sq])(\d+)$/.exec(k); out[k] = m ? clone((m[1] === 's' ? pk.slides : pk.quiz)[+m[2]]) : clone(pk[k]); });

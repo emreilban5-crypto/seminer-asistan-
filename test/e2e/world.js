@@ -36,7 +36,9 @@ async function startWorld(opts) {
   const crypt = { isAvailable: () => true, encrypt: (s) => Buffer.from('ENC1' + s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString().slice(4) };
   w.hf = { hang: null }; const { ORT, server } = require('../fakeonnx'), hf = server(w.hf); process.env.SEMINER_ORT = ORT;
   // YouTube Data API: w.yt(url, init) → Response (senaryo P)
-  const fetchImpl = (u, o) => String(u).startsWith('https://tr.wikipedia.org/') ? (w.wiki ? w.wiki(String(u), o) : Promise.resolve(new Response('{"batchcomplete":true}'))) : (w.yt && String(u).startsWith('https://www.googleapis.com/')) ? w.yt(String(u), o) : String(u).startsWith('https://huggingface.co/') ? hf(u, o) : fetch(String(u).replace('https://www.youtube.com', mock.url), o);
+  // Görsel arşivi: w.commons(url) → Response (senaryo U); dosyalar için w.upload(url)
+  const arsiv = (u, o) => /^https:\/\/upload\.wikimedia\.org\//.test(u) ? (w.upload ? w.upload(u, o) : Promise.resolve(new Response('yok', { status: 404 }))) : (w.commons ? w.commons(u, o) : Promise.resolve(new Response('{"batchcomplete":true}')));
+  const fetchImpl = (u, o) => /^https:\/\/(commons|upload)\.wikimedia\.org\//.test(String(u)) ? arsiv(String(u), o) : String(u).startsWith('https://tr.wikipedia.org/') ? (w.wiki ? w.wiki(String(u), o) : Promise.resolve(new Response('{"batchcomplete":true}'))) : (w.yt && String(u).startsWith('https://www.googleapis.com/')) ? w.yt(String(u), o) : String(u).startsWith('https://huggingface.co/') ? hf(u, o) : fetch(String(u).replace('https://www.youtube.com', mock.url), o);
   const core = createCore({ dataDir, seedDir: path.join(ROOT, 'seed'), fetchImpl, secretCrypto: crypt, retryDelays: [5, 5], version: 'test' });
   core.applySeed();
   core.settings.patch({ baseUrl: { openai: mock.url, gemini: mock.url } });
@@ -48,7 +50,7 @@ async function startWorld(opts) {
     w.log.push({ model: b.model, tools: b.tools, json: !!(b.text && b.text.format), len: input.length, head: input.slice(0, 80), auth: entry.headers.authorization, input });
     if (w.ai.delay) await sleep(w.ai.delay);
     if (w.ai.fail) { const f = typeof w.ai.fail === 'function' ? w.ai.fail(w.log.length) : w.ai.fail; if (f) return send(res, f.status, f.body, f.headers); }
-    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle });
+    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle, gplan: w.ai.gplan, gsec: w.ai.gsec });
     if (out && out.__bad) return send(res, 200, oaMsg('bozuk: ' + out.__bad));
     return send(res, 200, oaMsg(typeof out === 'string' ? out : JSON.stringify(out)));
   });
@@ -75,7 +77,7 @@ async function startWorld(opts) {
     w.log.push({ provider: 'gemini', model, tools: b.tools, json: !!(b.generationConfig && b.generationConfig.responseMimeType), len: input.length, head: input.slice(0, 80), auth: entry.headers['x-goog-api-key'], input });
     if (w.ai.delay) await sleep(w.ai.delay);
     if (w.ai.fail) { const f = typeof w.ai.fail === 'function' ? w.ai.fail(w.log.length) : w.ai.fail; if (f) return send(res, f.status, f.body, f.headers); }
-    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle });
+    const out = fake.answer(input, { videos: w.ai.videos, calTitle: w.ai.calTitle, gplan: w.ai.gplan, gsec: w.ai.gsec });
     if (out && out.__bad) return send(res, 200, gmMsg('bozuk: ' + out.__bad));
     return send(res, 200, gmMsg(typeof out === 'string' ? out : JSON.stringify(out)));
   });
@@ -127,4 +129,31 @@ async function startWorld(opts) {
   return w;
 }
 
-module.exports = { startWorld, HOST_INIT, sleep };
+// Denemelik PNG (renkli zemin üzerinde çapraz şeritler): gerçek bir resim gibi açılır.
+function png(wd, ht, r, g, b) {
+  const zlib = require('zlib'), raw = Buffer.alloc((wd * 3 + 1) * ht), T = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  const crc = (x) => { let c = 0xffffffff; for (const v of x) c = T[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  for (let y = 0; y < ht; y++) for (let x = 0; x < wd; x++) { const o = y * (wd * 3 + 1) + 1 + x * 3, s = ((x + y) >> 6) & 1 ? 1 : 0.82; raw[o] = r * s; raw[o + 1] = g * s; raw[o + 2] = b * s; }
+  const ch = (t, d) => { const h = Buffer.alloc(8), e = Buffer.alloc(4), bd = Buffer.concat([Buffer.from(t), d]); h.writeUInt32BE(d.length, 0); h.write(t, 4); e.writeUInt32BE(crc(bd), 0); return Buffer.concat([h, d, e]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(wd, 0); ih.writeUInt32BE(ht, 4); ih[8] = 8; ih[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), ch('IHDR', ih), ch('IDAT', zlib.deflateSync(raw)), ch('IEND', Buffer.alloc(0))]);
+}
+// Wikimedia’nın cevap biçiminde sahte arşiv: files = [{t:'Dosya adı.jpg', d, lic, by, w, h, mime, q:/arama/}], pages = {madde: dosya adı}
+function fakeArchive(w, files, pages) {
+  w.arc = { api: [], up: [], ua: new Set() };
+  const LIC = { pd: ['pd', 'Public domain'], cc0: ['cc0', 'CC0'], by: ['cc-by-4.0', 'CC BY 4.0'], bysa: ['cc-by-sa-4.0', 'CC BY-SA 4.0'], nc: ['cc-by-nc-2.0', 'CC BY-NC 2.0'], fair: ['', 'Fair use'] };
+  const page = (f, i) => ({ pageid: i + 1, ns: 6, title: 'File:' + f.t, index: i + 1, imagerepository: 'local', imageinfo: [{ size: 5000, width: f.w || 2000, height: f.h || 1400, mime: f.mime || 'image/jpeg',
+    thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/' + encodeURIComponent(f.t) + '/1280px-x.jpg', thumbwidth: 1280, url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/' + encodeURIComponent(f.t), descriptionurl: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(f.t),
+    extmetadata: { License: { value: LIC[f.lic || 'pd'][0], source: 'commons-templates' }, LicenseShortName: { value: LIC[f.lic || 'pd'][1], source: 'commons-desc-page' }, Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:X">' + (f.by || 'Unknown') + '</a>' }, ImageDescription: { value: '<p>' + (f.d || '') + '</p>' }, Restrictions: { value: f.r || '' } } }] });
+  const J = (o) => Promise.resolve(new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } }));
+  w.wiki = (u, o) => { w.arc.api.push(u); w.arc.ua.add(((o || {}).headers || {})['User-Agent']); const q = new URL(u).searchParams; if (q.get('prop') !== 'pageimages') return J({ batchcomplete: true });
+    const t = q.get('titles').split('|'); return J({ query: { redirects: t.includes('Malazgirt Savaşı') ? [{ from: 'Malazgirt Savaşı', to: 'Malazgirt Meydan Muharebesi' }] : [], pages: t.map((x) => (x === 'Malazgirt Savaşı' ? 'Malazgirt Meydan Muharebesi' : x)).map((x) => pages[x] ? { title: x, pageimage: pages[x].replace(/ /g, '_') } : { title: x, missing: true }) } }); };
+  w.commons = (u, o) => { w.arc.api.push(u); w.arc.ua.add(((o || {}).headers || {})['User-Agent']); const q = new URL(u).searchParams;
+    if (q.get('titles')) { const n = q.get('titles').split('|').map((x) => x.replace(/^File:/, '').replace(/_/g, ' ')); return J({ query: { pages: files.filter((f) => n.includes(f.t)).map(page) } }); }
+    const s = q.get('gsrsearch') || ''; return J({ query: { pages: files.filter((f) => f.q && f.q.test(s)).map(page) } }); };
+  w.upload = (u, o) => { w.arc.up.push(u); w.arc.ua.add(((o || {}).headers || {})['User-Agent']); const n = decodeURIComponent(u.split('/').slice(-2).join('/')), f = files.find((x) => n.includes(x.t)); if (!f || f.gone) return Promise.resolve(new Response('no', { status: 404 }));
+    const c = f.c || [90, 120, 160]; return Promise.resolve(new Response(f.raw || png(f.pw || 640, f.ph || 420, c[0], c[1], c[2]), { headers: { 'content-type': 'image/png' } })); };
+}
+
+module.exports = { startWorld, HOST_INIT, sleep, png, fakeArchive };

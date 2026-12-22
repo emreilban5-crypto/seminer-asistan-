@@ -15,9 +15,25 @@ Uygulama kendi yapay zekâ katmanını taşır; Claude hesabına ya da başka bi
 
 **Renkler ve logo:** *Ayarlar → Renkler ve logo* düğmesi sekiz hazır renk düzeni (Ülkü Ocakları, Al Bayrak, Kızılelma, Ötüken, Köz, Turkuaz, Bozkır, Lacivert), iki renkle kendi düzeninizi kurma, açık/koyu görünüm, kurum adı ve kurum logosu seçeneklerini sunar. Seçim hemen uygulanır ve bu bilgisayarda saklanır. Yazıların okunaklı kalması için çok açık ya da çok koyu renklerin tonu kendiliğinden ayarlanır. Program Ülkü Ocakları amblemiyle gelir; başka bir logo seçilirse üst şeritte ve (Windows’ta, işaretliyse) masaüstü, Başlat menüsü ve pencere simgesinde o kullanılır.
 
-**Sorular seminerin sonunda:** “Soru sor” yalnızca kapanış ekranında görünür. Cevap; seminer metni, Türkçe Vikipedi’den o anda çekilen bilgi (ücretsiz, anahtar gerekmez; yalnızca sorunun anahtar sözcükleri gönderilir) ve yapay zekânın genel bilgisi harmanlanarak verilir. API anahtarı izin veriyorsa sağlayıcının kendi web araması da kullanılır; izin yoksa kendiliğinden atlanır.
+**Sorular seminerin sonunda:** “Soru sor” yalnızca kapanış ekranında görünür. Cevap; seminer metni, Türkçe Vikipedi’den o anda çekilen bilgi (ücretsiz, anahtar gerekmez; yalnızca sorunun anahtar sözcükleri gönderilir) ve yapay zekânın genel bilgisi harmanlanarak verilir. API anahtarı izin veriyorsa sağlayıcının kendi web araması da kullanılır; izin yoksa kendiliğinden atlanır. Seminerin konusuyla ilgisi olmayan sorular cevaplanmaz; konuyla bağlantılı ama seminerde geçmeyen sorular cevaplanır.
 
 **Üslup:** Seminerler PDF’in kendi diliyle, tarafsızlaştırılmadan anlatılır. Yeni bir PDF tanıtıldığında önce o PDF’in dili incelenir (dönem kurulumunda “PDF’in üslubu” başlığında görünür), sonra her konunun paketi hazırlanırken o konunun kendi metninin üslubu ayrıca çıkarılır ve bütün metinler bu sesle yazılır. Hakaret, bir topluluğu aşağılayan ya da şiddete çağıran cümleler alınmaz; onay ekranındaki “Pakete alınmayanlar” listesinde görünür.
+
+**Salon modu:** *Ayarlar → Salon modu* içinde “Seminerler kendiliğinden salon modunda başlasın” işaretlenir ya da seminer sırasında *Salon modu* düğmesine (Windows’ta F11) basılır: tam ekran, perdeden okunacak büyük yazı, Ayarlar düğmesi gizli. Yazı her slaytta ekrana sığacak en büyük boya kendiliğinden ayarlanır. Sunum kumandası (PageDown/PageUp) ve ok tuşları slaytı ilerletir ya da geri alır, boşluk tuşu duraklatır, Esc salon modundan çıkar. Soruda süre işlerken “ileri” önce cevabı açar, ikinci basış sonraki slayta geçer. Alttaki düğmeler fare oynayınca görünür. Seminer sürerken ekranın kararması engellenir.
+
+**Salon sesi:** Salon modundayken doğal ses (bulut ya da bilgisayardaki) işlenerek çalar: uğultu süzülür, gövde ve anlaşılırlık artar, kısık heceler öne çıkar, düzey yükselir (deneme sesinde “Güçlü” ortalama 6 dB, “Çok güçlü” 8 dB; kısık bölümler 10-12 dB), sondaki sınırlayıcı çatlamayı önler. Düzey *Ayarlar → Salon modu*’ndan seçilir ve oradan dinlenir. Cihaz sesi ve YouTube videosu işlenemez; bunlar bilgisayarın ses düzeyiyle açılır.
+
+**Slayt görselleri:** Onay ekranındaki *Uygun görselleri uygulama bulsun* düğmesi, her slayt için Türkçe Vikipedi ve Wikimedia Commons’ın serbest arşivinden (ücretsiz, anahtar gerekmez) gerçek fotoğraf, harita ve belge arar; yapay zekâ yalnızca neyin aranacağını ve hangi adayın uyduğunu söyler (seminer başına iki küçük istek), resim çizilmez. Yalnızca kamu malı, CC0, CC BY ve CC BY-SA lisanslı görseller alınır; lisans gerektiriyorsa görselin altında sahibi ve lisansı küçük yazıyla görünür. Peygamber ve kutsal kişi tasvirleri, şiddet ve çıplaklık içerenler elenir. Uygun aday yoksa slayt görselsiz kalır. *Başka bul*, *Kaldır* ve *Kendi görselim* ile her slayt ayrı düzenlenir. Seçim açıklamalara göre yapıldığı için görselleri başlatmadan önce gözden geçirin.
+
+**Takım yarışması:** Onay ekranında 2, 3 ya da 4 takım seçilir, adları yazılır; *Takım kartlarını yazdır* her takıma bir A4 sayfada A, B, C, D kartı basar (az boya seçeneği vardır). Akışı bilgisayar başındaki görevli yürütür; program hiçbir adımı kendiliğinden atlamaz:
+1. *Kurallar:* sorulardan önce takımlar tanıtılır, kurallar okunur. “Hazırız, başlayalım”.
+2. *Sorular:* 30 saniye konuşulur; “Kartları kaldırın!” denince sözcüler kartını kaldırır, görevli harfleri işaretler (perdede yalnızca “cevap alındı” yazar) ve *Cevabı aç*’a basar. Doğru cevap 10 puandır, yanlışın cezası yoktur; işaret cevap açıldıktan sonra da düzeltilebilir.
+3. *Eşitlik:* birincilik eşitse eşit takımlara doğru/yanlış ek soru sorulur (A doğru, B yanlış; 5 puan, en çok iki kez). Ek sorular onay ekranında görünür. Pakette ek soru yoksa birincilik paylaşılır.
+4. *Sonuç:* kazanan ekranı; puanlar seminer kaydına da yazılır.
+
+Puan yalnızca doğru cevabı belli olan sorulardan gelir; tartışma puansızdır ve görevlinin konuyu bilmesi gerekmez. Okunan bütün yarışma cümleleri *Sesleri önceden hazırla* kapsamındadır.
+
+**Özet ve kayıt:** *Özeti yazdır* slaytların maddelerini, soruları ve cevaplarını tek A4 sayfaya sığdırır; yazdırılır ya da PDF olarak kaydedilir. Kapanış ekranında katılan kişi sayısı yazılıp *Seminer kaydına ekle*’ye basılırsa tarih, konu, sayı, süre ve varsa takım puanları kaydedilir (kişi adı tutulmaz). Liste ana ekrandaki *Seminer kayıtları* düğmesindedir; yapılan konular takvimde “Yapıldı” rozetiyle görünür.
 
 **Mikrofon:** Sesli soru için işletim sistemi mikrofon iznini ister (macOS: Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon). Konuşurken ekranda “dinleniyor” göstergesi görünür. Konuşma bitince kısa ses kaydı seçili yapay zekâ sağlayıcısına yazıya çevrilmek üzere gönderilir.
 
@@ -35,9 +51,9 @@ Uygulama kendi yapay zekâ katmanını taşır; Claude hesabına ya da başka bi
 
 ## Veri ve gizlilik
 
-- Kayıtlar yalnızca bu bilgisayarda tutulur: Windows’ta `%APPDATA%\SeminerAsistani`, macOS’ta `~/Library/Application Support/SeminerAsistani`. İçinde `kayit/` (paketler, onaylar, dönemler), `ses/` (önceden hazırlanan ve çalınan bulut sesi dosyaları), `ayarlar.json`, `anahtarlar.json`, varsa `kurum-logo.png` ile `kurum-simge-….ico` ve `gunluk.txt` bulunur. Kayıt klasörünü başka yere almak için `SEMINER_DATA_DIR` ortam değişkeni kullanılır.
+- Kayıtlar yalnızca bu bilgisayarda tutulur: Windows’ta `%APPDATA%\SeminerAsistani`, macOS’ta `~/Library/Application Support/SeminerAsistani`. İçinde `kayit/` (paketler, onaylar, dönemler), `ses/` (önceden hazırlanan ve çalınan bulut sesi dosyaları), `gorsel/` (slaytlara konan görseller), `ayarlar.json`, `anahtarlar.json`, varsa `kurum-logo.png` ile `kurum-simge-….ico` ve `gunluk.txt` bulunur. Kayıt klasörünü başka yere almak için `SEMINER_DATA_DIR` ortam değişkeni kullanılır.
 - API anahtarı işletim sisteminin şifreleme hizmetiyle (Windows DPAPI, macOS Anahtarlık; Electron `safeStorage`) şifreli saklanır, sayfaya hiç gelmez, ekrana geri yazılmaz ve günlüğe girmez. Şifreleme kullanılamıyorsa Ayarlar bunu uyarı olarak gösterir.
-- Sağlayıcıya giden veriler: konu metinleri ve PDF’ten alınan ilgili bölümler, bilgi soruları, sorulan sorular, sesli soru kaydı, bulut sesi seçiliyse anlatım metni. OpenAI isteklerinde `store:false` gönderilir. “Soru sor”da sorunun anahtar sözcükleri Türkçe Vikipedi’ye gönderilir. Seçilen PDF’in kendisi diske yazılmaz; yalnızca okunan metin parçaları saklanır.
+- Sağlayıcıya giden veriler: konu metinleri ve PDF’ten alınan ilgili bölümler, bilgi soruları, sorulan sorular, sesli soru kaydı, bulut sesi seçiliyse anlatım metni. OpenAI isteklerinde `store:false` gönderilir. “Soru sor”da sorunun anahtar sözcükleri Türkçe Vikipedi’ye gönderilir. Görsel ararken slayt başlıkları ve maddeleri yapay zekâ sağlayıcısına, arama sözcükleri Vikipedi ve Wikimedia Commons’a gider. Seçilen PDF’in kendisi diske yazılmaz; yalnızca okunan metin parçaları saklanır.
 - Videolar YouTube’un gömülü oynatıcısıyla (`youtube-nocookie.com`) izlenir; bu sırada YouTube ile bağlantı kurulur.
 
 ## Geliştirici için
@@ -54,23 +70,23 @@ npm run dist:mac     # macOS disk görüntüsü (macOS’ta çalıştırın; Int
 
 Kurulum programlarını kendi bilgisayarınızda üretmek zorunda değilsiniz: `.github/workflows/build.yml` GitHub Actions’ta önce birim testlerini Linux’ta çalıştırır, geçerse hem Windows hem macOS için kurulum programını üretir (Actions → *Run workflow* ya da `v0.1.0` gibi bir etiket). Birim testleri Windows ve macOS’ta henüz denenmedi; orada başarısız olurlarsa üretim yine de sürer. Çıktılar iş akışının “Artifacts” bölümünde görünür. Kilit dosyasını eklediyseniz iş akışındaki `npm install` satırını `npm ci` yapın.
 
-GitHub’a tarayıcıdan yüklerken dikkat: depo **Özel (Private)** olmalı (içinde dönem PDF’inden üretilmiş içerik var). Tarayıcıdan tek seferde en çok 100 dosya (her biri en çok 25 MiB) yüklenir; bu klasörde 98 dosya var. `.github` klasörü gizlidir (macOS Finder’da Cmd+Shift+. ile görünür) ve sürükle-bırakta atlanabilir. Yükledikten sonra depoda `.github/workflows/build.yml` dosyasının olduğunu kontrol edin; yoksa *Add file → Create new file* ile dosya adına `.github/workflows/build.yml` yazıp içeriği yapıştırın.
+GitHub’a tarayıcıdan yüklerken dikkat: depo **Özel (Private)** olmalı (içinde dönem PDF’inden üretilmiş içerik var). Tarayıcıdan tek seferde en çok 100 dosya (her biri en çok 25 MiB) yüklenir; bu klasörde 97 dosya var. `.github` klasörü gizlidir (macOS Finder’da Cmd+Shift+. ile görünür) ve sürükle-bırakta atlanabilir. Yükledikten sonra depoda `.github/workflows/build.yml` dosyasının olduğunu kontrol edin; yoksa *Add file → Create new file* ile dosya adına `.github/workflows/build.yml` yazıp içeriği yapıştırın.
 
 **Uçtan uca testler** (gerçek Chromium + gerçek çekirdek + sahte sağlayıcı sunucusu; gerçek API çağrısı yapmaz):
 
 ```
 npm install --no-save playwright      # bir kez
-node test/e2e/run.js                  # A–O senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla)
+node test/e2e/run.js                  # A–V senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla, U: görseller, özet, kayıt, V: salon modu ve yarışma)
 node test/e2e/run.js A,B,N            # seçilen senaryolar
 SEMINER_TEST_PDF=/yol/takvim.pdf node test/e2e/run.js   # I senaryosu (yeni dönem sihirbazı) gerçek bir dönem PDF’i ister; verilmezse atlanır
 ```
 
-Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-diag.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz. `tools/make-seed.js` pilot sürümün hazır paketlerini tohum klasörüne kopyalar (kaynak klasör komut satırında verilir).
+Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-salon.js`, `host-look.js`, `host-diag.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz. `tools/make-seed.js` pilot sürümün hazır paketlerini tohum klasörüne kopyalar (kaynak klasör komut satırında verilir).
 
 ## Dağıtmadan önce yapılacaklar
 
 - **Kimlik:** `package.json` içinde `build.appId` (`tr.seminer.asistani`), `author` ve `license` kendi bilgilerinizle değişmeli.
-- **Simge:** `build/icon.png` (1024×1024) masaüstü, görev çubuğu ve kurulum simgesidir; `renderer/simge.png` program içinde görünen hâlidir. İkisi de proje sahibinin verdiği Ülkü Ocakları amblemidir; amblem kurumuna aittir, programı dağıtmadan önce kullanım izni alınmalıdır. Başka kurumlara dağıtırken bu iki dosyayı değiştirin (`build/yedek-simge.svg` kuruma bağlı olmayan özgün bir simgedir). Windows eski simgeyi bir süre önbellekte tutabilir; bilgisayarı yeniden başlatınca yenilenir.
+- **Simge:** `build/icon.png` (1024×1024) masaüstü, görev çubuğu ve kurulum simgesidir; `renderer/simge.png` program içinde görünen hâlidir. İkisi de proje sahibinin verdiği Ülkü Ocakları amblemidir; amblem kurumuna aittir, programı dağıtmadan önce kullanım izni alınmalıdır. Başka kurumlara dağıtırken bu iki dosyayı değiştirin. Windows eski simgeyi bir süre önbellekte tutabilir; bilgisayarı yeniden başlatınca yenilenir.
 - **İmzalama:** Kurulum programları imzasız üretilir. Windows’ta SmartScreen, macOS’ta Gatekeeper uyarı verir. Yaygın dağıtım için Windows kod imzalama sertifikası ve Apple Developer hesabı (imzalama + noter onayı) gerekir; iş akışındaki yorum satırları hangi gizli değerlerin tanımlanacağını gösterir. Apple Silicon (arm64) üzerinde imzasız uygulama açılmayabilir; en azından geçici imza gerekir.
 - **Yerleşik içerik:** Bu sürümde 2026–2027 güz dönemi yerleşik gelir (`seed/packages` içindeki hazır paketler, `renderer/seminer-pdf.json` ve sayfadaki takvim). Bu içerik dönem PDF’inden türetilmiştir. Başka kurumlara dağıtacaksanız bunun kullanım iznini ve istenip istenmediğini gözden geçirin; içeriksiz (boş) bir sürüm bu sürümde ayrı bir seçenek olarak hazır değildir.
 - **Güncelleme:** Otomatik güncelleme yoktur; yeni sürümü kurulum programıyla yeniden dağıtın. Kayıtlar kurulumdan bağımsız klasörde durduğu için üzerine kurulumda korunur ve kaldırırken silinmez.
@@ -78,7 +94,7 @@ Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-rend
 ## Mimari ve güvenlik özeti
 
 - `core/` saf Node katmanıdır (Electron’a bağlı değil): dosya tabanlı kayıt, ayarlar, şifreli anahtar kasası, OpenAI ve Gemini bağdaştırıcıları, video doğrulama, yerel sunucu. Hem Electron ana süreci hem testler aynı kodu kullanır.
-- `electron/` ana süreç, ön yükleme betiği ve güvenlik sertleştirmesidir. Pencere `contextIsolation`, `sandbox` ve `nodeIntegration:false` ile açılır; sayfa yalnızca `window.host` üzerinden (rpc, kayıt değişikliği, dış bağlantı) konuşur ve API anahtarını hiç görmez.
+- `electron/` ana süreç, ön yükleme betiği ve güvenlik sertleştirmesidir. Pencere `contextIsolation`, `sandbox` ve `nodeIntegration:false` ile açılır; sayfa yalnızca `window.host` üzerinden (rpc, kayıt değişikliği, dış bağlantı, PDF kaydetme) konuşur ve API anahtarını hiç görmez.
 - Sayfa `http://127.0.0.1:47821/` adresinden sıkı bir CSP ile sunulur (satır içi betik, `eval` ve dış ağ kapalı; yalnızca YouTube çerçevelenebilir). Başka Host başlıkları (DNS yeniden bağlama) 421, GET/HEAD dışındaki yöntemler 405 ile reddedilir.
 - Dış bağlantılar yalnızca `https://` ve genel adreslere açılır; mikrofon izni yalnızca bu uygulamanın kendi adresine ve yalnızca ses için verilir.
 - Tek kopya kilidi vardır; ikinci kez açılırsa mevcut pencere öne gelir.
@@ -91,6 +107,8 @@ Bu sürüm geliştirme ortamında yalnızca **sahte sağlayıcı sunucularıyla*
 - Gerçek Electron penceresi: ana süreç ve ön yükleme betiği yalnızca sahte Electron nesneleriyle sınandı; gerçek Windows/macOS üzerinde açılış, menü, mikrofon izni ve yazı tipleri elle denenmeli.
 - Kurulum programları ve GitHub Actions üretimi, imzalama/noter onayı.
 - Seçilen logonun Windows kısayoluna uygulanması (sahte kısayol nesneleriyle sınandı).
+- Konu dışı soruların ayırt edilmesi yapay zekânın kararıdır; sahte cevaplarla sınandı, gerçek sorularla denenmeli.
+- Wikimedia görsel araması gerçek arşive karşı denenmedi (belgelerdeki cevap biçimini taklit eden sunucuyla sınandı); gerçek yazıcı, PDF kaydetme penceresi, F11 ve sunum kumandası da elle denenmeli.
 - YouTube gömme (Hata 153) Electron içinde ve Referer ayarı gerçek YouTube’a karşı denenmedi.
 - Gerçek mikrofon ve gürültülü odada konuşma sonu algılama (sabit eşik: 0,015). Sistem kontrolündeki mikrofon denemesi de aynı eşiği kullanır; gerçek mikrofonlarda ayarlanmadı.
 - *Seminere hazırla* ve *Sistem kontrolü* yalnızca sahte sunucularla sınandı: gerçek Gemini sesinin süresi, dosya boyutu (24 kHz WAV, dakikada yaklaşık 2,9 MB) ve ücreti ile hız sınırına ne sıklıkla takılacağı gerçek kullanımda görülmelidir.

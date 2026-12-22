@@ -31,6 +31,8 @@ function fakeElectron(over) {
     on(ev, f) { this.h[ev] = f; }
     setWindowOpenHandler(f) { this.openHandler = f; }
     send(ch, ...a) { rec.sent.push([ch, ...a]); }
+    async printToPDF(o) { rec.pdf = o; return Buffer.from('%PDF-1.7 deneme'); }
+    async executeJavaScript(c, g) { rec.js = [c, g]; if (over.js instanceof Error) throw over.js; return over.js; }
   }
   class BrowserWindow {
     constructor(o) {
@@ -39,6 +41,7 @@ function fakeElectron(over) {
     }
     once(ev, f) { this.h[ev] = f; } on(ev, f) { this.h[ev] = f; }
     async loadURL(u) { this.url = u; this.webContents.mainFrame.url = u; const r = await fetch(u); this.html = await r.text(); this.csp = r.headers.get('content-security-policy'); }
+    isFullScreen() { return !!this.fs; } setFullScreen(v) { this.fs = v; }
     show() { this.shown = true; } isDestroyed() { return this.destroyed; } isMinimized() { return !!over.minimized; } restore() { this.restored = true; } focus() { this.focused = true; } setBackgroundColor(c) { this.bg = c; } setIcon(i) { this.icon = i; }
   }
   const mods = {
@@ -54,7 +57,8 @@ function fakeElectron(over) {
     systemPreferences: { askForMediaAccess: async (t) => { rec.asked = t; return over.mediaGranted !== false; } },
     Menu: { buildFromTemplate: (t) => { rec.tmpl = t; return { t }; }, setApplicationMenu: (m) => rec.menus.push(m) },
     nativeTheme: rec.nt = { themeSource: 'system', shouldUseDarkColors: !!over.osDark },
-    dialog: { showErrorBox: (t, c) => rec.boxes.push([t, c]) },
+    dialog: { showErrorBox: (t, c) => rec.boxes.push([t, c]), showSaveDialog: async (w, o) => { rec.save = o; return over.save || { canceled: true }; } },
+    powerSaveBlocker: { start: (t) => { (rec.psb = rec.psb || []).push('+' + t); return 7; }, stop: (i) => { rec.psb.push('-' + i); } },
   };
   return { mods, rec };
 }
@@ -277,7 +281,31 @@ test('menü: yalnızca bilinen rollerden oluşur, Türkçe etiketler ve macOS uy
   }
 });
 
-test('preload: sayfaya yalnızca rpc, onDbChange ve openExternal verilir', () => {
+test('salon: seminer sürerken ekran açık kalır; F11 salon modunu, seminer yokken tam ekranı açar', async () => {
+  const over = { js: 'yok' }, { h, rec } = await start(over), ev = trustedEvent(rec, h);
+  try {
+    const aw = (v) => rec.ipc['seminer:rpc'](ev, 'awake', [v]);
+    await aw(true); await aw(true); await aw(false); await aw(false); assert.deepEqual(rec.psb, ['+prevent-display-sleep', '-7'], 'iki kez başlatılmaz, bitince bırakılır');
+    const full = rec.tmpl.flatMap((m) => m.submenu).find((i) => i.accelerator === 'F11' || i.accelerator === 'Ctrl+Command+F'); assert.ok(full);
+    await full.click(); assert.equal(rec.win.fs, true, 'seminer yok: yalnızca pencere tam ekran'); await full.click(); assert.equal(rec.win.fs, false);
+    over.js = 'oldu'; await full.click(); assert.equal(rec.win.fs, false, 'salon modunu sayfa açtı'); assert.equal(rec.js[1], true, 'kullanıcı hareketi sayılır');
+    over.js = new Error('sayfa yok'); await full.click(); assert.equal(rec.win.fs, true);
+  } finally { await h.close(); }
+});
+
+test('özet PDF’i: yeri kullanıcı seçer, ad temizlenir, vazgeçince dosya yazılmaz, yabancı çerçeve kullanamaz', async () => {
+  const dir = tmp(), over = {}, { h, rec } = await start(over), ev = trustedEvent(rec, h);
+  try {
+    assert.deepEqual(await rec.ipc['seminer:pdf'](ev, '../II. Dünya: Savaşı?/x'), { ok: false, cancelled: true }); assert.equal(rec.pdf, undefined);
+    assert.equal(path.basename(rec.save.defaultPath), '.. II. Dünya Savaşı x.pdf');
+    over.save = { canceled: false, filePath: path.join(dir, 'özet') };
+    assert.deepEqual(await rec.ipc['seminer:pdf'](ev, 'Sevr'), { ok: true, name: 'özet.pdf' }); assert.match(fs.readFileSync(path.join(dir, 'özet.pdf'), 'utf8'), /^%PDF/); assert.equal(rec.pdf.preferCSSPageSize, true);
+    over.save.filePath = path.join(dir, 'olmayan', 'x.pdf'); assert.equal((await rec.ipc['seminer:pdf'](ev, 'Sevr')).ok, false);
+    assert.equal((await rec.ipc['seminer:pdf']({ sender: {}, senderFrame: { url: 'https://kotu.example/' } }, 'Sevr')).ok, false);
+  } finally { await h.close(); }
+});
+
+test('preload: sayfaya yalnızca rpc, onDbChange, openExternal ve savePdf verilir', () => {
   const calls = { invoke: [], on: [], off: [], exposed: null };
   const fake = {
     contextBridge: { exposeInMainWorld: (n, api) => { calls.exposed = [n, api]; } },
@@ -287,7 +315,8 @@ test('preload: sayfaya yalnızca rpc, onDbChange ve openExternal verilir', () =>
   Module._load = function (req, ...rest) { return req === 'electron' ? fake : orig.call(this, req, ...rest); };
   try { delete require.cache[require.resolve('../electron/preload.js')]; require('../electron/preload.js'); } finally { Module._load = orig; }
   const [name, api] = calls.exposed;
-  assert.equal(name, 'host'); assert.deepEqual(Object.keys(api).sort(), ['onDbChange', 'openExternal', 'rpc']);
+  assert.equal(name, 'host'); assert.deepEqual(Object.keys(api).sort(), ['onDbChange', 'openExternal', 'rpc', 'savePdf']);
+  api.savePdf(5); assert.deepEqual(calls.invoke.pop(), ['seminer:pdf', '5']);
   api.rpc('aiRun', [{ a: 1 }]); api.rpc(123, 'dizi-degil'); api.openExternal('https://example.com/');
   assert.deepEqual(calls.invoke, [['seminer:rpc', 'aiRun', [{ a: 1 }]], ['seminer:rpc', '123', []], ['seminer:open-external', 'https://example.com/']]);
   const got = []; const off = api.onDbChange((c) => got.push(c));

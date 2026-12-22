@@ -13,14 +13,14 @@ const ROOT = path.join(__dirname, '..');
 const PREFERRED_PORT = 47821;
 const TITLE = 'Seminer Asistanı';
 
-function menuTemplate(app, isMac) {
+function menuTemplate(app, isMac, onFull) {
   const edit = { label: 'Düzen', submenu: [
     { role: 'undo', label: 'Geri al' }, { role: 'redo', label: 'Yinele' }, { type: 'separator' },
     { role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü seç' },
   ] };
   const view = { label: 'Görünüm', submenu: [
     { role: 'zoomIn', label: 'Yakınlaştır' }, { role: 'zoomOut', label: 'Uzaklaştır' }, { role: 'resetZoom', label: 'Gerçek boyut' }, { type: 'separator' },
-    { role: 'togglefullscreen', label: 'Tam ekran' },
+    onFull ? { label: 'Tam ekran / salon modu', accelerator: isMac ? 'Ctrl+Command+F' : 'F11', click: onFull } : { role: 'togglefullscreen', label: 'Tam ekran' },
   ] };
   const t = [];
   if (isMac) t.push({ label: app.name || TITLE, submenu: [{ role: 'about', label: 'Hakkında' }, { type: 'separator' }, { role: 'hide', label: 'Gizle' }, { role: 'hideOthers', label: 'Diğerlerini gizle' }, { role: 'unhide', label: 'Tümünü göster' }, { type: 'separator' }, { role: 'quit', label: 'Çık' }] });
@@ -31,7 +31,7 @@ function menuTemplate(app, isMac) {
 
 async function run(E, opts) {
   opts = opts || {};
-  const { app, BrowserWindow, ipcMain, session, shell, safeStorage, systemPreferences, Menu, dialog, nativeTheme } = E;
+  const { app, BrowserWindow, ipcMain, session, shell, safeStorage, systemPreferences, Menu, dialog, nativeTheme, powerSaveBlocker } = E;
   const platform = opts.platform || process.platform;
 
   // Veri klasörü: kullanıcı verisi uygulama klasörünün dışında, ASCII adlı bir klasörde durur.
@@ -108,8 +108,31 @@ async function run(E, opts) {
     if (!trusted(e)) return { ok: false, error: { code: 'forbidden', message: 'Bu çağrıya izin verilmedi.' } };
     const r = await core.rpc(name, Array.isArray(args) ? args : []);
     if (r.ok && name === 'settingsSet') look();
+    if (r.ok && name === 'awake') awake(r.value);
     if (r.ok && (name === 'logoSet' || name === 'logoClear' || (name === 'settingsSet' && args && args[0] && args[0].look && 'icon' in args[0].look))) await icon();
     return r;
+  });
+  // Seminer sürerken ekran kararmasın, bilgisayar uykuya geçmesin; seminer bitince eski hâline döner.
+  let blocker = null;
+  const awake = (on) => {
+    try {
+      if (!powerSaveBlocker) return;
+      if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep');
+      else if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
+    } catch (x) { log('ekran açık tutma: ' + (x && x.message || x)); }
+  };
+  // Özet ya da kayıt kâğıdını PDF yapar: içerik sayfanın yazdırma görünümüdür, dosya yerini kullanıcı seçer.
+  ipcMain.handle('seminer:pdf', async (e, name) => {
+    if (!trusted(e)) return { ok: false, message: 'İzin verilmedi.' };
+    try {
+      const safe = String(name || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Seminer';
+      let dir = ''; try { dir = app.getPath('documents'); } catch (x) { /* varsayılan klasör */ }
+      const r = await dialog.showSaveDialog(win, { title: 'PDF olarak kaydet', defaultPath: path.join(dir, safe + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      if (!r || r.canceled || !r.filePath) return { ok: false, cancelled: true };
+      const f = /\.pdf$/i.test(r.filePath) ? r.filePath : r.filePath + '.pdf';
+      fs.writeFileSync(f, await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
+      return { ok: true, name: path.basename(f) };
+    } catch (x) { log('pdf: ' + (x && x.message || x)); return { ok: false, message: x && (x.code === 'EBUSY' || x.code === 'EPERM' || x.code === 'EACCES') ? 'Dosya açık olabilir; kapatıp yeniden deneyin.' : '' }; }
   });
   ipcMain.handle('seminer:open-external', (e, url) => {
     if (!trusted(e) || !guard.isSafeExternal(url)) return false;
@@ -117,7 +140,14 @@ async function run(E, opts) {
   });
   core.onDbChange((coll) => { try { if (win && !win.isDestroyed()) win.webContents.send('seminer:db', coll); } catch (e) { /* pencere kapanırken */ } });
 
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(app, platform === 'darwin')));
+  // F11: seminer sürüyorsa salon modu, değilse yalnızca tam ekran. (Sayfadaki tam ekran isteği kullanıcı hareketi ister; ikinci değişken bunu sağlar.)
+  const full = async () => {
+    if (!win || win.isDestroyed()) return;
+    let done = false;
+    try { const v = await win.webContents.executeJavaScript("(function(){var s=window.__hx&&window.__hx.salon;if(!s)return 'yok';var was=s.on(),r=s.toggle();return was||r?'oldu':'yok'})()", true); done = v === 'oldu'; } catch (e) { log('salon modu: ' + (e && e.message || e)); }
+    if (!done) win.setFullScreen(!win.isFullScreen());
+  };
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(app, platform === 'darwin', full)));
 
   // Pencere çerçevesi (başlık çubuğu) ve açılış zemini seçilen görünüme uyar.
   const look = () => {

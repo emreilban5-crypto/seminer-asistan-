@@ -82,7 +82,7 @@
     };
   }
   var DB = { doc: docRef, collection: collection };
-  if (typeof host.onDbChange === 'function') host.onDbChange(function (coll) { subs.forEach(function (s) { if (s.coll === coll) s.fire(); }); });
+  if (typeof host.onDbChange === 'function') host.onDbChange(function (coll) { subs.forEach(function (s) { if (s.coll === coll) s.fire(); }); try { window.dispatchEvent(new CustomEvent('hx-db', { detail: coll })); } catch (e) { /* yok say */ } });
 
   // ---------- video adaylarını denetle ----------
   HX.vv = async function (a) {
@@ -208,6 +208,7 @@
     function playClip(s, clip) {
       return new Promise(function (resolve, reject) {
         var a = new Audio(), over = false; s.audio = a; a.preload = 'auto'; a.src = clip.url; a.playbackRate = rate;
+        if (HX.onAudio) { try { HX.onAudio(a); } catch (e) { /* işlenemezse ses olduğu gibi çalar */ } }  // salon modunda ses güçlendirilir (host-salon.js)
         var fin = function (e) { if (over) return; over = true; clearTimeout(s.wd); s.cancel = null; a.onended = a.onerror = null; if (e) reject(e); else resolve(); };
         s.cancel = function () { fin({ code: 'stopped', reason: 'stopped' }); };
         s.wd = setTimeout(function () { fin({ code: 'playback', message: 'Ses çalınamadı (zaman aşımı).' }); }, 20000);

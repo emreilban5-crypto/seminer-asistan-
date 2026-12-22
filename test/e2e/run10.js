@@ -1,0 +1,168 @@
+'use strict';
+// U: slayt görselleri, dağıtılacak özet, seminer kaydı · V: salon modu, sunum kumandası, takım yarışması
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { png, fakeArchive } = require('./world');
+module.exports = async function (T) { if (T.ONLY.includes('U')) await gorsel(T); if (T.ONLY.includes('V')) await salon(T); };
+const hold = (p, v) => p.evaluate((x) => { window.__hold = x; }, v);
+const kur = async (T, w) => { w.core.settings.patch({ provider: 'gemini' }); w.core.secrets.set('gemini', 'g-anahtar-12345'); const c = await T.newCtx(T.browser, w);
+  await c.addInitScript(() => { const s = window.speechSynthesis; const o = s.speak.bind(s); s.speak = (u) => { if (window.__hold) { (window.__spoken = window.__spoken || []).push(u.text); return; } o(u); }; }); return c; };
+
+async function gorsel(T) {
+  const { ok, txt, waitTxt, open, startWorld, sleep } = T, w = await startWorld(), c = await kur(T, w);
+  try {
+    fakeArchive(w, [
+      { t: 'Manzikert miniature.jpg', d: 'Battle of Manzikert', q: /ara [12] /, c: [150, 90, 70] },
+      { t: 'Seljuk map.png', d: 'Map of the Seljuk Empire', lic: 'bysa', by: 'Ali <b>Zifan</b>', q: /ara 3 /, mime: 'image/png' },
+      { t: 'Seljuk map old.jpg', d: 'Old map of Anatolia', q: /ara 3 /, c: [10, 90, 70] },
+      { t: 'Kırık dosya.jpg', d: 'Lost file', q: /ara 4 /, gone: true },
+      { t: 'Yedek kale.jpg', d: 'Castle of Divriği', q: /ara 4 /, c: [60, 60, 90] },
+      { t: 'Prophet scene.jpg', d: 'Prophet Muhammad miniature', q: /ara 5 / }, { t: 'Ucretli.jpg', d: 'x', lic: 'nc', q: /ara 5 / }, { t: 'Minik.jpg', d: 'x', w: 200, h: 100, q: /ara 5 / },
+      { t: 'Alanya kalesi.jpg', d: 'Alanya Castle', q: /ara 7 /, c: [30, 60, 190] },
+    ], { 'Malazgirt Meydan Muharebesi': 'Manzikert miniature.jpg' });
+    const p = await open(c, w.url); if (await p.$('#hx-dlg[open]')) await p.click('#hx-close');
+    await p.click('[data-id=anadolu]'); await p.waitForSelector('#hx-gf'); await waitTxt(p, '#hx-gsum', '8 slaydın 0');
+    ok('U hiç görsel yokken liste kapalı, kendiliğinden arama yok', w.arc.api.length === 0 && await p.evaluate(() => !document.getElementById('hx-gd').open));
+    w.log.length = 0; await p.click('#hx-gf'); await waitTxt(p, '#hx-gs', 'yerleştirildi|bulunamadı');
+    ok('U uygulama görsel buldu: 4 slayt', /^4 slayta görsel yerleştirildi/.test(await txt(p, '#hx-gs')), await txt(p, '#hx-gs'));
+    ok('U yapay zekâya yalnızca iki istek gider (plan ve seçim)', w.log.length === 2 && w.log.every((x) => x.json), w.log.map((x) => x.head));
+    const sec = w.log[1].input;
+    ok('U peygamber tasviri, ücretli lisans ve çok küçük resim aday bile olmaz', !/Prophet scene|Ucretli|Minik/.test(sec) && /Alanya kalesi/.test(sec));
+    ok('U Vikipedi maddesinin ana görseli yönlendirmeyle bulundu ve ilk aday', /"baslik":"Malazgirt, 26 Ağustos 1071"[^\]]*\],"adaylar":\[\{"no":\d+,"ad":"Manzikert miniature"/.test(sec), sec.slice(-900));
+    ok('U istekler kendini tanıtır, izinli genişlik (1280) ister', [...w.arc.ua].every((x) => /^SeminerAsistani\//.test(x)) && w.arc.api.filter((x) => /commons/.test(x)).every((x) => /iiurlwidth=1280/.test(x)));
+    const card = (k) => p.evaluate((t) => { const e = [...document.querySelectorAll('.hx-ic1')].find((x) => x.querySelector('b').textContent.startsWith(t)); return { img: !!e.querySelector('img'), p: (e.querySelector('p') || {}).textContent, b: [...e.querySelectorAll('button')].map((x) => x.textContent) }; }, k);
+    const mz = await card('Malazgirt'); const tn = await card('Türkleşme neden');
+    ok('U lisans gerektiren görselde ad ve lisans yazar; HTML temizlenir', mz.img && /Ali Zifan \/ CC BY-SA 4\.0/.test(mz.p), mz);
+    ok('U indirilemeyen aday atlanır, sıradaki konur', tn.img && w.arc.up.some((x) => /K%C4%B1r%C4%B1k/.test(x)), tn);
+    ok('U uygun aday yoksa slayt görselsiz kalır', !(await card('İlk Türk')).img);
+    ok('U aynı görsel iki slayta konmaz', (await card('Anadolu’nun')).img && !(await card('Akınlardan')).img);
+    const src = () => p.evaluate(() => [...document.querySelectorAll('.hx-ic1')].find((x) => x.querySelector('b').textContent.startsWith('Malazgirt')).querySelector('img').src);
+    const s1 = await src(); await p.click('.hx-ic1:has-text("Malazgirt") .hx-nx1'); await waitTxt(p, '#hx-gs', 'değiştirildi');
+    ok('U “Başka bul” sıradaki adayı koyar', (await src()) !== s1);
+    await p.click('.hx-ic1:has-text("Anadolu’nun") .hx-rm1'); await waitTxt(p, '#hx-gs', 'kaldırıldı'); ok('U “Kaldır”', !(await card('Anadolu’nun')).img);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seminer-gorsel-')), f1 = path.join(dir, 'harita.png'), f2 = path.join(dir, 'bozuk.png'); fs.writeFileSync(f1, png(3000, 1500, 20, 140, 90)); fs.writeFileSync(f2, 'resim degil');
+    const secFile = async (f) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('.hx-ic1:has-text("Akınlardan") .hx-own1')]); await fc.setFiles(f); };
+    await secFile(f2); await waitTxt(p, '#hx-gs', 'resim olarak açılamadı'); ok('U bozuk dosya anlaşılır hata verir', !(await card('Akınlardan')).img);
+    await secFile(f1); await waitTxt(p, '#hx-gs', 'eklendi'); const ak = await card('Akınlardan');
+    await p.locator('.hx-ic1:has-text("Akınlardan") img').scrollIntoViewIfNeeded(); await p.waitForFunction(() => [...document.querySelectorAll('.hx-ic1')].find((x) => x.querySelector('b').textContent.startsWith('Akınlardan')).querySelector('img').naturalWidth > 0);
+    const st = w.core.store.get('gorsel/anadolu').data.items, own = Object.values(st).find((x) => x.by === 'user'), ow = await p.evaluate(() => { const i = [...document.querySelectorAll('.hx-ic1')].find((x) => x.querySelector('b').textContent.startsWith('Akınlardan')).querySelector('img'); return [i.naturalWidth, i.naturalHeight]; });
+    ok('U kendi görseli küçültülerek eklenir (3000 → 1600)', ak.img && own && /\.jpg$/.test(own.f) && ow[0] === 1600, ow);
+    // başlat: görsel slaytta; seminer sürerken gelen değişiklik ekranı bozmaz
+    await hold(p, true); await p.fill('#vu', ''); await p.check('#ok'); await p.click('#go'); await waitTxt(p, 'h1', 'Türkleşmesi');
+    ok('U görselsiz slayt eski düzende', !(await p.$('.hx-fig'))); await p.click('#sk'); await p.waitForSelector('.hx-fig img');
+    const fg = await p.evaluate(() => { const i = document.querySelector('.hx-fig img'), u = document.querySelector('.sg ul'), a = i.getBoundingClientRect(), b = u.getBoundingClientRect(); return { yan: a.left > b.right - 1, ok: i.naturalWidth > 0, x: document.documentElement.scrollWidth <= innerWidth }; });
+    ok('U görsel maddelerin yanında, taşma yok', fg.yan && fg.ok && fg.x, fg);
+    ok('U seminer sayfasında yapay zekâ yazısı yok', !/yapay zek|gemini/i.test(await p.evaluate(() => document.getElementById('app').innerText)));
+    // kapanış: özet ve kayıt
+    await hold(p, false); await T.toEnd(p); await p.waitForSelector('#hx-oz'); await p.click('#hx-oz'); await p.waitForSelector('#hx-ozet[open]');
+    const oz = await p.evaluate(() => { const s = document.querySelector('.hx-sheet'); return { fit: s.dataset.fit, t: s.innerText, h: s.querySelector('.hx-in').offsetHeight < s.clientHeight }; });
+    ok('U özet tek sayfaya sığar; başlık, maddeler, sorular ve cevaplar var', oz.fit === '1' && oz.h && /Anadolu’nun Türkleşmesi/.test(oz.t) && /Malazgirt Savaşı hangi yılda yapıldı\? 1071/.test(oz.t) && /Notlarım/.test(oz.t));
+    await p.evaluate(() => { window.__pr = 0; window.print = () => { window.__pr++; }; }); await p.click('#hx-ozet .hx-yaz');
+    const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true }); const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+    ok('U yazdırma: tek sayfa', (await p.evaluate(() => window.__pr)) === 1 && pages === 1, pages);
+    await p.emulateMedia({ media: 'print' }); const vis = await p.evaluate(() => [...document.body.children].filter((e) => e.tagName !== 'SCRIPT' && getComputedStyle(e).display !== 'none').map((e) => e.id)); await p.emulateMedia({ media: 'screen' });
+    ok('U kâğıda yalnızca özet basılır', vis.join() === 'hx-print', vis);
+    await p.click('#hx-ozet .hx-kapat'); await sleep(60); ok('U kapatınca yazdırma kopyası silinir', !(await p.$('#hx-print')) && !(await p.$('#hx-ozet')));
+    await p.fill('#hx-kn', '-3'); await p.click('#hx-kk'); await waitTxt(p, '#hx-ks', 'kontrol edin'); await p.fill('#hx-kn', '24'); await p.click('#hx-kk'); await waitTxt(p, '#hx-ks', 'Kayda eklendi: .*, 24 kişi');
+    await p.fill('#hx-kn', '26'); await p.press('#hx-kn', 'Enter'); await waitTxt(p, '#hx-ks', '26 kişi'); const kl = w.core.store.list('kayitlar');
+    ok('U kayıt tek satır; düzeltince yenisi açılmaz; kişi adı tutulmaz', kl.length === 1 && kl[0].data.n === 26 && kl[0].data.t === 'Anadolu’nun Türkleşmesi' && Object.keys(kl[0].data).sort().join() === 'at,id,n,sure,t,w', kl);
+    await p.click('#rs'); await p.waitForSelector('.hx-yp'); ok('U takvimde “Yapıldı” rozeti', /^Yapıldı · /.test(await txt(p, '[data-row=anadolu] .hx-yp')));
+    w.core.store.set('kayitlar/kesk1-a', { at: Date.now() - 864e5 * 7, id: 'sevr', t: '<img src=x onerror=alert(1)>', n: 10, tk: [{ ad: 'Mavi', p: 20 }] }); await sleep(200);
+    await p.click('#hx-log-open'); await p.waitForSelector('#hx-kayit tr[data-id]'); const lt = await p.evaluate(() => document.querySelector('.hx-sheet').innerText);
+    ok('U kayıt listesi: toplam, yarışma sonucu; metin HTML sayılmaz', /2 seminer, toplam 36 katılım/.test(lt) && /Mavi 20/.test(lt) && /<img src=x/.test(lt) && !(await p.$('.hx-sheet td img')), lt);
+    await p.click('tr[data-id=kesk1-a] .hx-sil'); ok('U silme ikinci tıklamayı bekler', w.core.store.list('kayitlar').length === 2); await p.click('tr[data-id=kesk1-a] .hx-sil'); await p.waitForFunction(() => document.querySelectorAll('#hx-kayit tr[data-id]').length === 1);
+    ok('U kayıt silindi', w.core.store.list('kayitlar').length === 1); await p.click('#hx-kayit .hx-kapat');
+    // hatalar
+    await p.click('[data-id=sevr]'); await p.waitForSelector('#hx-gf'); await sleep(100); w.commons = w.wiki = () => Promise.reject(new Error('ağ yok')); await p.click('#hx-gf'); await waitTxt(p, '#hx-gs', 'ulaşılamadı');
+    ok('U arşive ulaşılamazsa anlaşılır mesaj, düğme yeniden açılır', await p.evaluate(() => !document.getElementById('hx-gf').disabled));
+    w.core.secrets.clear('gemini'); await p.click('#hx-gf'); await waitTxt(p, '#hx-gs', 'nahtar'); ok('U anahtar yoksa söylenir', true);
+    ok('U CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0);
+  } finally { await c.close(); await w.close(); }
+}
+
+async function salon(T) {
+  const { ok, txt, waitTxt, open, startWorld, sleep } = T, w = await startWorld(), c = await kur(T, w);
+  try {
+    const p = await open(c, w.url); if (await p.$('#hx-dlg[open]')) await p.click('#hx-close');
+    await p.click('[data-id=sevr]'); await p.waitForSelector('#hx-tn'); await sleep(150);
+    ok('V ilk açılışta yarışma kapalı; onay ekranında salon seçeneği yok', await p.evaluate(() => !document.getElementById('hx-smod') && document.getElementById('hx-tn').value === '0') && (await txt(p, '#hx-slnot')) === '');
+    // Ayarlar → Salon modu
+    await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); ok('V Ayarlar’da üç başlık: Salon modu, Renkler ve logo, Sistem kontrolü', (await p.$$eval('#hx-quick b', (l) => l.map((x) => x.textContent).join('|'))) === 'Salon modu|Renkler ve logo|Sistem kontrolü');
+    await p.click('#hx-sl-open'); await p.waitForSelector('#hx-sl[open]'); ok('V salon penceresi: başta kapalı, ses “Güçlü”; cihaz sesi seçiliyse uyarır', !(await p.isChecked('#hx-smod')) && (await p.$eval('input[name=hx-ses]:checked', (e) => e.value)) === '1' && /cihaz sesi seçili/.test(await txt(p, '#hx-sst')), await txt(p, '#hx-sst'));
+    await p.click('#hx-sd1'); await p.waitForFunction(() => { const s = window.__hx.salon.sound(); return s && s.lv === 1; }); await waitTxt(p, '#hx-sst', '^$|Salon sesi'); await p.waitForFunction(() => window.__hx.salon.sound().ended); ok('V “Salon sesiyle dinle” sesi işleyerek çalar', true);
+    await p.click('#hx-sd0'); await p.waitForFunction(() => { const s = window.__hx.salon.sound(); return s && !s.routed && s.t > 0; }); ok('V “Normal dinle” sesi olduğu gibi çalar; aynı ses için ikinci istek gitmez', w.ttsReqs.length === 1, w.ttsReqs.length);
+    await p.check('input[name=hx-ses][value="2"]'); await waitTxt(p, '#hx-sst', 'Kaydedildi'); await p.check('#hx-smod'); await p.waitForFunction(() => /salon modunda/.test(document.getElementById('hx-slnot').textContent)); await p.click('#hx-slclose');
+    ok('V salon ayarı kaydedildi ve onay ekranına yansıdı', JSON.stringify(w.core.settings.get().salon) === '{"start":true,"ses":2}' && /salon modunda başlayacak/.test(await txt(p, '#hx-slnot')), w.core.settings.get().salon);
+    const plan0 = await txt(p, '.hx-ps'); await p.selectOption('#hx-tn', '3'); await p.waitForFunction((x) => { const t = document.querySelector('.hx-ps').textContent; return /\d+ ses/.test(t) && t !== x; }, plan0);
+    ok('V yarışma açılınca okunacak cümleler ses hazırlığına eklenir', true); ok('V üç takım adı', (await p.$$('.hx-tn1')).length === 3);
+    ok('V eşitlik soruları onay ekranında görünür', (await p.$$('#hx-tbl li')).length === 2 && /Yanlış\. /.test(await txt(p, '#hx-tbl')));
+    await p.fill('#hx-ta1', '  Bozkır   takımı '); await p.press('#hx-ta1', 'Tab');
+    await p.click('#hx-kart-ac'); await p.waitForSelector('#hx-kartlar[open]'); ok('V kartlar: takım başına A-D, değişen ad kartta', (await p.$$('#hx-kartlar .hx-ks')).length === 3 && (await txt(p, '#hx-kartlar .hx-ks:nth-of-type(2)') || '').replace(/\s+/g, '') === 'ABozkırtakımıBBozkırtakımıCBozkırtakımıDBozkırtakımı', await txt(p, '#hx-kartlar .hx-ks:nth-of-type(2)'));
+    await p.evaluate(() => { window.print = () => {}; }); await p.click('#hx-kartlar .hx-yaz'); const kp = await p.pdf({ preferCSSPageSize: true, printBackground: true }); ok('V kartlar: takım başına tek sayfa', (kp.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length === 3); await p.click('#hx-kartlar .hx-kapat');
+    await p.click('#hm'); await p.waitForSelector('.wkc'); await p.reload(); await p.waitForSelector('.wkc'); await p.click('[data-id=sevr]'); await p.waitForSelector('#hx-ta1');
+    ok('V seçimler hatırlanır', (await p.inputValue('#hx-ta1')) === 'Bozkır takımı' && /salon modunda başlayacak/.test(await txt(p, '#hx-slnot')));
+    const aw = []; const rp = w.core.rpc; w.core.rpc = (n, a) => { if (n === 'awake') aw.push(a[0]); return rp(n, a); };
+    await hold(p, true); await p.fill('#vu', ''); await p.check('#ok'); await p.click('#go'); await p.waitForFunction(() => document.fullscreenElement);
+    const sm = await p.evaluate(() => ({ c: document.documentElement.classList.contains('hx-salon'), a: getComputedStyle(document.getElementById('hx-open')).display, f: parseFloat(getComputedStyle(document.querySelector('#app li, #app h1')).fontSize), o: document.documentElement.scrollHeight - innerHeight }));
+    ok('V salon modu: tam ekran, büyük yazı, Ayarlar gizli, taşma yok', sm.c && sm.a === 'none' && sm.f > 26 && sm.o <= 2, sm);
+    const h1 = () => txt(p, 'h1'), a0 = await h1();
+    await p.keyboard.press('PageDown'); const a1 = await h1(); await p.keyboard.press('ArrowRight'); const a2 = await h1(); await p.keyboard.press('PageUp');
+    ok('V kumanda: ileri, ileri, geri', a0 !== a1 && a1 !== a2 && (await h1()) === a1, [a0, a1, a2]);
+    await p.keyboard.press(' '); ok('V boşluk duraklatır', /Duraklatıldı/.test(await txt(p, '#pz') || '')); const n = await p.evaluate(() => window.__spoken.length); await sleep(150);
+    ok('V duraklatınca okuma ilerlemez', n === await p.evaluate(() => window.__spoken.length)); await p.keyboard.press(' '); ok('V yeniden boşluk: aynı slayttan sürer', !(await p.$('#pz')) && (await h1()) === a1 && n + 1 === await p.evaluate(() => window.__spoken.length));
+    const ileri = () => p.keyboard.press('PageDown'), son = () => p.evaluate(() => window.__spoken[window.__spoken.length - 1]), tk = (t, j) => p.click(`.hx-tk[data-t="${t}"] [data-j="${j}"]`);
+    const pt = () => p.evaluate(() => [...document.querySelectorAll('.hx-pt')].map((x) => x.textContent).join('|')), ask = () => p.evaluate(() => { const e = document.querySelector('.hx-ask'); return e && !e.hidden ? e.textContent : ''; });
+    for (let i = 0; i < 40 && !(await p.$('#hx-intro')); i++) await ileri();
+    ok('V kural ekranı soruların hemen öncesinde: takımlar, kurallar; adlar sesli okunur', (await p.evaluate(() => window.__hx.ctl.state().k)) === 'quiz' && /Bozkır takımı/.test(await txt(p, '.hx-chips')) && /Yarışan takımlarımız: Kırmızı takım, Bozkır takımı ve Yeşil takım\./.test(await p.evaluate(() => window.__spoken.join(' '))) && !/artışma/.test(await txt(p, '.card')));
+    await p.keyboard.press('PageUp'); ok('V tartışma puansız: takım düğmesi yok', (await h1()) === 'Tartışalım' && !(await p.$('.hx-tk')) && !(await p.$('.hx-ask'))); await ileri(); ok('V geri dönülünce kurallar yeniden gösterilir', !!(await p.$('#hx-intro')));
+    await sleep(120); ok('V kural ekranı görevliyi bekler', !!(await p.$('#hx-intro'))); await p.click('#hx-ac');
+    ok('V soru: seçeneklerin harfi, üç takım satırı, herkes 0 puan', (await p.$$('.hx-optn .hx-l')).length === 4 && (await p.$$('.hx-tk')).length === 3 && /Bozkır takımı/.test(await txt(p, '#hx-tks')) && (await h1()) === 'Soru 1' && (await pt()) === '0 puan|0 puan|0 puan', await pt());
+    await ileri(); ok('V soru okunurken “ileri” süreyi başlatır: 30 saniye', +(await txt(p, '#tt')) > 20, await txt(p, '#tt'));
+    const good = () => p.evaluate(() => [...document.querySelectorAll('.opt')].findIndex((b) => b.classList.contains('good')));
+    await tk(2, 0); ok('V işaret perdede gizli: yalnızca “cevap alındı”', (await pt()) === '0 puan|0 puan|cevap alındı' && !(await p.$('.hx-tk .sel')) && !(await p.$('.hx-tk [aria-pressed=true]')), await pt());
+    await ileri(); ok('V “Kartları kaldırın!”: cevap açılmaz, görevli beklenir', /^Kartları kaldırın!Cevabı aç$/.test(await ask()) && (await good()) < 0 && (await son()) === 'Süre doldu, kartları kaldırın!' && !(await p.$('#ps')), await ask());
+    await hold(p, false); await sleep(400); ok('V okuma bitse de kendiliğinden geçmez', (await good()) < 0 && (await h1()) === 'Soru 1'); await hold(p, true);
+    await p.click('#hx-ac'); const g = await good(); ok('V “Cevabı aç”: doğru şık, açıklama', g >= 0 && /^Doğru cevap/.test(await txt(p, '#ex')) && /Sonraki soru/.test(await ask()), await txt(p, '#ex'));
+    await tk(0, g); await tk(1, (g + 1) % 4); await tk(2, (g + 1) % 4); ok('V cevap sonradan işaretlense de puan hesaplanır', (await pt()) === '10 puan (+10)|0 puan|0 puan', await pt());
+    await tk(1, g); await tk(0, (g + 1) % 4); ok('V işaret düzeltilebilir', (await pt()) === '0 puan|10 puan (+10)|0 puan', await pt());
+    await hold(p, false); await sleep(400); ok('V açıklamadan sonra da görevli beklenir', (await h1()) === 'Soru 1'); await hold(p, true);
+    await ileri(); ok('V “ileri” sonraki soruya geçer; puanlar taşınır', (await h1()) === 'Soru 2' && /10 puan/.test(await pt()), await pt());
+    // 2. soruda yalnızca Kırmızı bilir → 10-10 eşitlik
+    await ileri(); await ileri(); await ileri(); const g2 = await good(); await tk(0, g2); await tk(1, (g2 + 1) % 4); await tk(2, (g2 + 1) % 4);
+    for (let i = 0; i < 12 && !(await p.$('#hx-tie')); i++) await ileri();
+    const tb = w.core.store.get('packages/sevr').exists ? null : 1; ok('V eşitlikte ek soru: yalnızca eşit iki takım, A Doğru / B Yanlış', (await p.$$('.hx-tk')).length === 2 && (await txt(p, '.hx-tk .hx-abc')) === 'A DoğruB Yanlış' && /Mudanya/.test(await txt(p, '#hx-tie')) && tb === 1, await txt(p, '#hx-tie'));
+    await ileri(); await ileri(); await ileri(); await tk(0, 0); await tk(1, 0); await ileri(); ok('V ikisi de bilirse eşitlik sürer (15-15)', (await pt()) === '15 puan (+5)|15 puan (+5)' && /^Doğru\. /.test(await txt(p, '#ex')), await pt());
+    await ileri(); ok('V ikinci ek soru gelir', /büyütülmesini/.test(await txt(p, '#hx-tie') || '')); for (let i = 0; i < 3; i++) await ileri(); await tk(0, 0); await tk(1, 1); await ileri(); ok('V yanlış cümlede B kazandırır', (await pt()) === '15 puan|20 puan (+5)', await pt());
+    await ileri(); ok('V sonuç ekranı: kazanan ve sıralama', /^Kazanan: Bozkır takımı$/.test(await txt(p, '#hx-res')) && /^Bozkır takımı20 puanKırmızı takım15 puanYeşil takım0 puan$/.test(await txt(p, '.hx-son')), await txt(p, '.hx-son'));
+    // geri dönüp son soruyu yeniden sorunca sonuç yeniden hesaplanır
+    await p.keyboard.press('PageUp'); ok('V sonuçtan geri: önceki slayt', !(await p.$('#hx-res')) && !!(await p.$('.opt'))); for (let i = 0; i < 6 && !(await p.$('#hx-tie')); i++) await ileri(); ok('V eşitlik yeniden bozulur', !!(await p.$('#hx-tie')));
+    for (let i = 0; i < 3; i++) await ileri(); await tk(0, 1); await tk(1, 0); await ileri(); await ileri(); ok('V tek ek soruyla kazanan belli olur', /^Kazanan: Bozkır takımı$/.test(await txt(p, '#hx-res') || ''), await txt(p, '#hx-res'));
+    ok('V sonuç cümlesi hazırlanan sesle aynı', /Yarışma tamamlandı, sonuçlar ekranda\./.test(await p.evaluate(() => window.__spoken.slice(-2).join(' '))));
+    const plan = await p.evaluate(() => { const H = window.__hx, s = JSON.parse(JSON.stringify([])); return H.withExtra([{ k: 'disc' }, { k: 'end', tb: [{ c: 'x', d: true, e: 'Doğru. y' }] }]).slice(2).map((z) => z.n); }); const sp = await p.evaluate(() => window.__spoken.join(' '));
+    ok('V yarışmada okunan bütün sabit cümleler ses hazırlığında var', plan.length === 6 && plan.filter((x) => !/^(x|Doğru\. y)$/.test(x)).every((x) => sp.includes(x.split(/(?<=[.!])\s/)[0])), plan);
+    await p.keyboard.press('PageDown'); await p.waitForSelector('#qb'); await p.keyboard.press('PageDown'); ok('V kapanışta “ileri” seminerden çıkarmaz', !!(await p.$('#qb')));
+    await p.fill('#hx-kn', '30'); await p.keyboard.press('ArrowLeft'); ok('V kutuya yazarken tuşlar slaytı değiştirmez', !!(await p.$('#qb'))); await p.click('#hx-kk'); await waitTxt(p, '#hx-ks', '30 kişi');
+    const k = w.core.store.list('kayitlar')[0].data; ok('V yarışma sonucu kayda girer', k.tk && k.tk[0].ad === 'Bozkır takımı' && k.tk[0].p === 15 && k.tk.length === 3, k);
+    // soru-cevap kartının boş yerine tıklamak eksik paket hazırlığını başlatmaz
+    await p.click('#qb'); await p.waitForSelector('#qa'); await p.click('#qa', { position: { x: 4, y: 4 } }); await sleep(100); ok('V soru kartına tıklamak başka iş başlatmaz', !!(await p.$('#qa')) && !(await p.$('#jl')));
+    await p.evaluate(() => document.exitFullscreen()); await p.waitForFunction(() => !document.documentElement.classList.contains('hx-salon')); ok('V tam ekrandan çıkınca salon modu kapanır, yazı eski boyunda', (await p.evaluate(() => document.documentElement.style.fontSize)) === '');
+    await p.click('#rs'); await p.waitForSelector('.wkc'); await sleep(100); ok('V seminer boyunca ekran açık tutulur, sonra bırakılır', aw[0] === true && aw[aw.length - 1] === false, aw);
+    await p.keyboard.press('PageDown'); ok('V takvimde kumanda etkisiz', !!(await p.$('.wkc')));
+    // yarışma açık ama hiç cevap işaretlenmediyse sonuç ekranı çıkmaz; seminerin içinden salon modu
+    await p.click('#hx-open'); await p.click('#hx-sl-open'); await sleep(150); await p.uncheck('#hx-smod'); await waitTxt(p, '#hx-sst', 'Kaydedildi'); await p.click('#hx-slclose'); await p.click('[data-id=sevr]'); await p.waitForSelector('#hx-tn'); await p.selectOption('#vsel', '__claude__'); w.tts.ms = 4000; await hold(p, false); await p.click('#go'); await p.waitForSelector('#hx-sln');
+    const snd = () => p.evaluate(() => window.__hx.salon.sound()); await p.waitForFunction(() => { const s = window.__hx.salon.sound(); return s && s.t > 0.1 && !s.ended; }); const s0 = await snd(); await p.click('#hx-sln'); await p.waitForFunction(() => window.__hx.salon.sound().lv === 2, null, { timeout: 8000 }); const s1 = await snd();
+    ok('V salon moduna geçince okunan ses kesilmeden güçlenir', !s0.routed && s1.routed && s1.ctx === 'running' && s1.t >= s0.t, [s0, s1]); await sleep(300); ok('V ses ilerliyor', (await snd()).t > s1.t);
+    await p.click('#hx-sln'); await p.waitForFunction(() => window.__hx.salon.sound().lv === 0 && !document.fullscreenElement); ok('V salon modundan çıkınca ses eski hâline döner', true); w.tts.ms = 300;
+    ok('V salon modu işaretli değilse pencere düzeni', !(await p.evaluate(() => document.fullscreenElement)) && /^Salon modu$/.test(await txt(p, '#hx-sln')));
+    await p.click('#hx-sln'); await p.waitForFunction(() => document.fullscreenElement); await p.click('#hx-sln'); await p.waitForFunction(() => !document.fullscreenElement); ok('V seminer sırasında açılıp kapanır', true);
+    await hold(p, false); await T.toEnd(p); ok('V hiç cevap yoksa eşitlik ve sonuç ekranı gösterilmez', (await p.evaluate(() => (window.__spoken || []).filter((x) => /Yarışma tamamlandı/.test(x)).length)) === 2);
+    // ek sorusu olmayan (eski) paket: birincilik paylaşılır, görevliden soru istenmez
+    const pk = w.core.store.get('packages/soy').data; delete pk.slides[pk.slides.length - 1].tb; w.core.store.set('packages/soy', pk);
+    await p.click('#rs'); await p.waitForSelector('.wkc'); await p.reload(); await p.waitForSelector('.wkc'); await p.click('[data-id=soy]'); await p.waitForSelector('#hx-tn'); ok('V ek soru yoksa onay ekranı söyler', /birinciliği paylaşır/.test(await txt(p, '#hx-ta')));
+    await hold(p, true); await p.fill('#vu', ''); await p.check('#ok'); await p.click('#go'); let ek = false;
+    for (let i = 0; i < 60 && !(await p.$('#hx-res')); i++) { await p.evaluate(() => { if (/Cevabı aç/.test((document.querySelector('#hx-ac') || {}).textContent || '')) document.querySelectorAll('.hx-tk').forEach((t) => t.querySelector('button').click()); }); if (await p.$('#hx-tie')) ek = true; await p.keyboard.press('PageDown'); }
+    ok('V ek sorusu olmayan pakette birincilik paylaşılır', !ek && /^Berabere: Kırmızı takım, Bozkır takımı, Yeşil takım$/.test(await txt(p, '#hx-res') || ''), await txt(p, '#hx-res'));
+    ok('V CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0);
+  } finally { await c.close(); await w.close(); }
+}

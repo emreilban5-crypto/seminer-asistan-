@@ -64,6 +64,8 @@ function createStore({ dir }) {
       }
       return out.sort((a, b) => (a.id < b.id ? -1 : 1));
     },
+    // Yalnızca kullanıcının listeden sildiği kayıtlar için.
+    del(p) { const { coll, id } = parsePath(p); try { fs.unlinkSync(file(coll, id)); } catch (e) { if (e.code !== 'ENOENT') throw e; } notify(coll); return true; },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
   };
 }

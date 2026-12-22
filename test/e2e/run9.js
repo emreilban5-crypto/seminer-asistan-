@@ -27,6 +27,11 @@ async function ask(T) {
     ok('S Vikipedi’ye yalnızca anahtar sözcükler gider', wiki[0].q.get('gsrsearch') === 'oğuz kağan boyun atasıdır' && /SeminerAsistani/.test(wiki[0].ua), wiki[0].q.get('gsrsearch'));
     tools.length = 0; await p.fill('#qi', 'Peki Turan ne demek?'); await p.click('#qs'); await T.sleep(100); await p.waitForFunction(() => /1919/.test(document.getElementById('qa2').textContent));
     ok('S ikinci soruda kapalı olan web araması yeniden denenmez (beklenmez)', tools.join() === 'false', tools);
+    // konu dışı soru: cevap verilmez, nazik sabit mesaj
+    const OFF = 'Bu soru bugünkü konumuzun dışında. Konumuzla ilgili bir sorunuz varsa seve seve cevaplarım.';
+    ok('S istem: konu adı ve konu dışı kuralı var; şüphede cevaplar', /seminerin konusuyla \(“Türk Soyu ve Türk Dili”\)/.test(last) && /KONU_DIŞI/.test(last) && /emin değilsen konu içi say/.test(last));
+    for (const q of ['Bana köfte tarifi verir misin?', 'Dünkü maç kaç kaç bitti?']) { await p.fill('#qi', q); await p.click('#qs'); await waitTxt(p, '#qa2', 'konumuzun dışında'); ok('S konu dışı soruya cevap verilmez: ' + q, (await txt(p, '#qa2')) === OFF, await txt(p, '#qa2')); }
+    ok('S konu dışı mesajı sesli de okunur', (await p.evaluate(() => (window.__spoken || []).join(' '))).includes('konumuzun dışında') || w.ttsReqs.some((x) => /konumuzun dışında/.test(x.text)));
     // internet yoksa bile cevap
     w.wiki = () => Promise.reject(new Error('ağ yok')); w.log.length = 0; await p.fill('#qi', 'Kızılelma nedir?'); await p.click('#qs'); await T.sleep(100); await p.waitForFunction(() => /1919/.test(document.getElementById('qa2').textContent));
     ok('S Vikipedi’ye ulaşılamazsa genel bilgiyle cevap verir', /internetten bilgi alınamadı/.test(w.log[w.log.length - 1].input));

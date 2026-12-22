@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Pilot sayfasını (Claude içinde çalışan sürüm) bağımsız masaüstü uygulamasının arayüzüne dönüştürür.
 
-Girdi : <pilot>/seminer-asistani.html, pdf.min.js, pdf.worker.min.js, seminer-pdf.json
-Çıktı : <renderer>/index.html, app.js (+ varlıklar). host-*.js, hostui.* ve simge.png elle yazılmış dosyalardır, dokunulmaz.
+Girdi : <pilot>/seminer-asistani.html
+Çıktı : <renderer>/index.html, app.js. host-*.js, hostui.*, simge.png, pdf*.min.js ve seminer-pdf.json yalnızca renderer/ içindedir, dokunulmaz.
 
 Her değişiklik "tam olarak N kez bulunmalı" denetimiyle yapılır; pilot sayfa değişirse derleme sessizce
 bozuk çıktı üretmek yerine hata verir.
 """
-import argparse, os, re, shutil, sys
+import argparse, os, re, sys
 
 ap = argparse.ArgumentParser()
 here = os.path.dirname(os.path.abspath(__file__))
@@ -88,14 +88,15 @@ rep('$("#vf").onclick=vfind;', '$("#vf").onclick=vfind;$("#vf").insertAdjacentHT
 rep('value="\'+RATE+\'"></label></div>\';', 'value="\'+RATE+\'"></label></div><div id="hx-prep"></div>\';')
 rep('$("#app").innerHTML=h;vs=$("#vsel");loadV();if(cands.length)showCands();',
     '$("#app").innerHTML=h;vs=$("#vsel");loadV();if(cands.length)showCands();'
-    'if(window.__hx&&window.__hx.approveHook){try{window.__hx.approveHook({id:id,title:T.t,slides:S,box:$("#hx-prep")})}catch(e){}}')
+    'var hp=function(){hk("approveHook",{id:id,title:T.t,slides:hk("withExtra",S)||S,box:$("#hx-prep")})};hp();'
+    'hk("onApprove",{id:id,title:T.t,week:T.w,slides:S,reprep:hp});')
 
 # --- 7. Ana betik ayrı dosyaya (CSP: script-src 'self') ---
 ms = list(re.finditer(r'<script>\n(.*?)\n</script>', src, re.S))
 if len(ms) != 1:
     sys.exit(f'HATA: {len(ms)} sade <script> bulundu')
 js = ms[0].group(1)
-tags = ('<script src="host-shim.js"></script>\n<script src="host-speech.js"></script>\n<script src="host-prep.js"></script>\n'
+tags = ('<script src="host-shim.js"></script>\n<script src="host-speech.js"></script>\n<script src="host-prep.js"></script>\n<script src="host-salon.js"></script>\n'
         '<script src="app.js"></script>\n<script src="hostui.js"></script>\n<script src="host-look.js"></script>\n<script src="host-diag.js"></script>')
 src = src[:ms[0].start()] + tags + src[ms[0].end():]
 
@@ -125,7 +126,8 @@ os.makedirs(OUT, exist_ok=True)
 open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
 open(os.path.join(OUT, 'app.js'), 'w', encoding='utf-8').write(js + '\n')
 for f in ('pdf.min.js', 'pdf.worker.min.js', 'seminer-pdf.json'):
-    shutil.copyfile(os.path.join(PILOT, f), os.path.join(OUT, f))
+    if not os.path.exists(os.path.join(OUT, f)):
+        sys.exit('HATA: renderer/ içinde eksik dosya: ' + f)
 
 # --- 9. Kalan şüpheli sözcükler (bilgi için) ---
 left = {}

@@ -59,7 +59,7 @@ module.exports = async function (T) {
     await sec('O1', async () => {
       ok('O1 üst şeritte yalnızca Ayarlar var; sağlayıcı bilgisi yazmıyor', (await p.$$('#hx-bar .hx-top button')).length === 1 && !/yapay|gemini|openai|anahtar/i.test(await p.evaluate(() => document.querySelector('.hx-top').innerText)));
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
-      ok('O1 Ayarlar’ın başında “Renkler ve logo” ve “Sistem kontrolü” var', (await p.$$eval('#hx-quick button b', (l) => l.map((x) => x.textContent))).join('|') === 'Renkler ve logo|Sistem kontrolü');
+      ok('O1 Ayarlar’ın başında “Salon modu”, “Renkler ve logo” ve “Sistem kontrolü” var', (await p.$$eval('#hx-quick button b', (l) => l.map((x) => x.textContent))).join('|') === 'Salon modu|Renkler ve logo|Sistem kontrolü');
       await p.click('#hx-close');
       ok('O1 pencere kendiliğinden açılmıyor', await p.evaluate(() => !document.querySelector('#hx-sys[open]')));
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-sys-open'); await p.waitForSelector('#hx-sys[open]');
