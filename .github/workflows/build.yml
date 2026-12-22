@@ -1,0 +1,57 @@
+name: Kurulum programlarını üret
+
+# Elle başlatın (Actions sekmesi → "Run workflow") ya da "v0.1.0" gibi bir etiket gönderin.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  test:
+    # Birim testleri Linux’ta doğrulanmıştır; kurulum üretimi bunların geçmesine bağlıdır.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10   # takılırsa kota harcamasın
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Bağımlılıkları kur
+        run: npm install --no-audit --no-fund
+      - name: Birim testleri
+        run: npm test
+
+  paketle:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40   # macOS dakikası pahalıdır; takılan iş kotayı tüketmesin
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Bağımlılıkları kur
+        run: npm install --no-audit --no-fund
+      - name: Birim testleri (bilgi amaçlı; Windows ve macOS’ta henüz doğrulanmadı)
+        run: npm test
+        continue-on-error: true
+      - name: Windows kurulum programı
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win --publish never
+      - name: macOS disk görüntüsü (Intel ve Apple Silicon)
+        if: runner.os == 'macOS'
+        run: npx electron-builder --mac --publish never
+        env:
+          # İmzalama için (isteğe bağlı): Apple Developer sertifikası ve noter (notarization) bilgileri
+          # CSC_LINK, CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK && 'true' || 'false' }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: kurulum-${{ runner.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
