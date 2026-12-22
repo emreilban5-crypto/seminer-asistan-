@@ -41,7 +41,7 @@ module.exports = async function (T) {
   // Onay ekranını açar (ilk açılışta kendiliğinden açılan ayar penceresi varsa kapatır).
   const openApproval = async (p, id) => {
     await p.goto(w.url); await p.waitForSelector('.wkc');
-    await p.waitForFunction(() => /anahtar/.test((document.getElementById('hx-who') || {}).textContent || ''));
+    await p.waitForFunction(() => /anahtar/.test((document.getElementById('hx-bar') || { dataset: {} }).dataset.ai || ''));
     if (await p.$('#hx-dlg[open]')) await closeSettings(p);
     if (await p.$('#term')) { await p.selectOption('#term', 'guz2026'); await p.waitForFunction(() => document.querySelectorAll('[data-row]').length > 25); }
     await p.click('[data-row="' + (id || TOPIC) + '"] button'); await p.waitForSelector('#vsel'); await p.waitForSelector('#hx-prep .hx-ps');
@@ -57,9 +57,12 @@ module.exports = async function (T) {
 
     // ---- O1: anahtar yokken sistem kontrolü ----
     await sec('O1', async () => {
-      ok('O1 üst şeritte “Sistem kontrolü” düğmesi var ve Ayarlar’ın önünde', await p.evaluate(() => { const a = document.getElementById('hx-sys-open'), b = document.getElementById('hx-open'); return !!a && !!b && a.parentNode === b.parentNode && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+      ok('O1 üst şeritte yalnızca Ayarlar var; sağlayıcı bilgisi yazmıyor', (await p.$$('#hx-bar .hx-top button')).length === 1 && !/yapay|gemini|openai|anahtar/i.test(await p.evaluate(() => document.querySelector('.hx-top').innerText)));
+      await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
+      ok('O1 Ayarlar’ın başında “Renkler ve logo” ve “Sistem kontrolü” var', (await p.$$eval('#hx-quick button b', (l) => l.map((x) => x.textContent))).join('|') === 'Renkler ve logo|Sistem kontrolü');
+      await p.click('#hx-close');
       ok('O1 pencere kendiliğinden açılmıyor', await p.evaluate(() => !document.querySelector('#hx-sys[open]')));
-      await p.click('#hx-sys-open'); await p.waitForSelector('#hx-sys[open]');
+      await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-sys-open'); await p.waitForSelector('#hx-sys[open]');
       ok('O1 açılışta liste boş, “Raporu kopyala” kapalı, “Kontrol et” hazır', (await p.$$('#hx-sys-list li')).length === 0 && await p.isDisabled('#hx-sys-copy') && (await txt(p, '#hx-sys-run')) === 'Kontrol et');
       await runCheck(p);
       const s1 = await st(p), order1 = (await rowsOf(p)).map((r) => r[0]).join(',');
@@ -77,7 +80,7 @@ module.exports = async function (T) {
       ok('O1 içerik satırı 29 paketi sayıyor', /^29 hazır paket/.test(await txt(p, '#hx-c-content .hx-cd')), await txt(p, '#hx-c-content .hx-cd'));
       ok('O1 düğme “Yeniden kontrol et” oldu, “Raporu kopyala” açıldı', (await txt(p, '#hx-sys-run')) === 'Yeniden kontrol et' && !(await p.isDisabled('#hx-sys-copy')));
       const rep1 = await p.inputValue('#hx-sys-rep');
-      ok('O1 rapor: başlık, her satır, özet', /^Seminer Asistanı sistem raporu/.test(rep1) && /\[✗\] API anahtarları — Sorun/.test(rep1) && /\[–\] Yapay zekâ sesi \(isteğe bağlı\) — Atlandı/.test(rep1) && /Özet: \d+ tamam, 0 uyarı, 1 sorun, 5 atlandı\./.test(rep1) && rep1.split('\n').filter((l) => /^\[/.test(l)).length === 14, rep1);
+      ok('O1 rapor: başlık, her satır, özet', /^Seminer Asistanı sistem raporu/.test(rep1) && /\[✗\] API anahtarları — Sorun/.test(rep1) && /\[–\] Doğal ses \(isteğe bağlı\) — Atlandı/.test(rep1) && /Özet: \d+ tamam, 0 uyarı, 1 sorun, 5 atlandı\./.test(rep1) && rep1.split('\n').filter((l) => /^\[/.test(l)).length === 14, rep1);
       ok('O1 CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0, await p.evaluate(() => window.__csp));
       await p.click('#hx-sys-close'); await p.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
       ok('O1 pencere kapandı', true);
@@ -110,9 +113,9 @@ module.exports = async function (T) {
       await p.goto(w.url); await p.waitForSelector('.wkc');
       ok('O3 anahtarlar kayıtlıyken ayar penceresi kendiliğinden açılmıyor', await p.evaluate(() => !document.querySelector('#hx-dlg[open]')));
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
-      ok('O3 ayarlarda “Sorun mu var?” bölümü ve kısayol düğmesi var', /Sorun mu var\?/.test(await txt(p, '#hx-dlg')) && await vis(p, '#hx-sys-from-set'));
+      ok('O3 ayarlarda “Sistem kontrolü” düğmesi görünür', await vis(p, '#hx-sys-open'));
       ok('O3 ayarlarda “Hazırlanan sesler (önbellek)” bölümü var; ses yokken silme düğmesi kapalı', /Hazırlanan sesler/.test(await txt(p, '#hx-cache')) && /Kayıtlı ses yok\./.test(await txt(p, '#hx-cinfo')) && await p.isDisabled('#hx-cclear'), await txt(p, '#hx-cinfo'));
-      await p.click('#hx-sys-from-set'); await p.waitForSelector('#hx-sys[open]');
+      await p.click('#hx-sys-open'); await p.waitForSelector('#hx-sys[open]');
       ok('O3 kısayol ayar penceresini kapatıp sistem kontrolünü açtı', await p.evaluate(() => !document.querySelector('#hx-dlg[open]')));
       w.ai.delay = 250;
       await p.click('#hx-sys-run');
@@ -174,7 +177,7 @@ module.exports = async function (T) {
     await sec('O4', async () => {
       bm = await chromium.launch({ args: flags(speechWav) });
       const cm = await prepContext(bm, true), pm = await open(cm, w.url);
-      await pm.click('#hx-sys-open'); await pm.waitForSelector('#hx-sys[open]');
+      await pm.click('#hx-open'); await pm.waitForSelector('#hx-dlg[open]'); await pm.click('#hx-sys-open'); await pm.waitForSelector('#hx-sys[open]');
       await pm.click('#hx-sys-mic');
       await pm.waitForFunction(() => /Dinleniyor — konuşun \(\d+ sn\): [▮▯]{10}/.test(document.getElementById('hx-sys-aud').textContent), null, { timeout: 10000 });
       ok('O4 mikrofon denemesi: geri sayım ve düzey göstergesi görünür, düğme kapalı', await pm.isDisabled('#hx-sys-mic'));
@@ -187,7 +190,7 @@ module.exports = async function (T) {
       await pm.waitForFunction(() => /Dinleniyor — konuşun/.test(document.getElementById('hx-sys-aud').textContent), null, { timeout: 10000 });
       await pm.click('#hx-sys-close'); await pm.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
       ok('O4 pencere ortada kapatılınca mikrofon kapandı (izler durdu)', await pm.waitForFunction(() => window.__streams.length === 2 && window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended')), null, { timeout: 3000 }).then(() => true, () => false));
-      await pm.click('#hx-sys-open'); await pm.waitForSelector('#hx-sys[open]');
+      await pm.click('#hx-open'); await pm.waitForSelector('#hx-dlg[open]'); await pm.click('#hx-sys-open'); await pm.waitForSelector('#hx-sys[open]');
       ok('O4 yeniden açılınca “Mikrofonu dene” açık, eski gösterge temiz', !(await pm.isDisabled('#hx-sys-mic')) && (await txt(pm, '#hx-sys-aud')) === '', await txt(pm, '#hx-sys-aud'));
       await pm.click('#hx-sys-spk'); await waitTxt(pm, '#hx-sys-aud', 'bip sesi çalındı');
       ok('O4 hoparlör denemesi: bip çalındı, ne yapılacağı yazıyor', /Duymadıysanız bilgisayarın ses düzeyini/.test(await txt(pm, '#hx-sys-aud')));
@@ -203,7 +206,7 @@ module.exports = async function (T) {
       // sessiz oda: “ses çok zayıf” uyarısı
       bs = await chromium.launch({ args: flags(silentWav) });
       const cs = await prepContext(bs, true), p2 = await open(cs, w.url);
-      await p2.click('#hx-sys-open'); await p2.waitForSelector('#hx-sys[open]'); await p2.click('#hx-sys-mic');
+      await p2.click('#hx-open'); await p2.waitForSelector('#hx-dlg[open]'); await p2.click('#hx-sys-open'); await p2.waitForSelector('#hx-sys[open]'); await p2.click('#hx-sys-mic');
       await p2.waitForFunction(() => /Ses algılandı|Ses çok zayıf/.test(document.getElementById('hx-sys-aud').textContent), null, { timeout: 15000 });
       const a2 = await txt(p2, '#hx-sys-aud');
       ok('O4 sessiz ortam: “Ses çok zayıf…” uyarısı ve ne yapılacağı', /^Ses çok zayıf ya da hiç gelmedi \(en yüksek düzey 0\.000\)\. Mikrofonun takılı/.test(a2) && await p2.evaluate(() => document.getElementById('hx-sys-aud').classList.contains('hx-bad')), a2);
@@ -230,7 +233,7 @@ module.exports = async function (T) {
       const mbTxt = bytes / 1048576 >= 10 ? String(Math.round(bytes / 1048576)) : Math.max(0.1, bytes / 1048576).toFixed(1);
       ok('O5 bitince: “Hazır: ' + N + ' parçanın tamamı kayıtlı”, süre, doğru boyut (' + mbTxt + ' MB), internetsiz anlatılabilir', new RegExp('^Hazır: ' + N + ' parçanın tamamı kayıtlı · yaklaşık \\d+ (dk|sn)').test(t) && t.includes(' · ' + mbTxt + ' MB.') && /internetsiz ve ek ücret olmadan/.test(t), [t, mbTxt]);
       ok('O5 bitince çubuk ve Durdur gizli; Sil ve “Bulut sesini seç” görünür; “Şimdi hazırla” yok', !(await vis(p, '.hx-pb')) && !(await vis(p, '#hx-pstop')) && !(await vis(p, '#hx-pgo')) && await vis(p, '#hx-pdel') && await vis(p, '#hx-psel'));
-      ok('O5 cihaz sesi seçiliyken “Bulut sesi”ni seçmeniz gerektiği yazıyor', /cihaz sesi seçili.*Yapay zekâ sesi/.test(await txt(p, '#hx-prep .hx-pw')), await txt(p, '#hx-prep .hx-pw'));
+      ok('O5 cihaz sesi seçiliyken “Bulut sesi”ni seçmeniz gerektiği yazıyor', /cihaz sesi seçili.*Doğal ses/.test(await txt(p, '#hx-prep .hx-pw')), await txt(p, '#hx-prep .hx-pw'));
       await p.click('#hx-psel');
       ok('O5 “Bulut sesini seç”: Ses listesi bulut sesine geçti; düğme ve uyarı kalktı', (await p.inputValue('#vsel')) === '__claude__' && !(await vis(p, '#hx-psel')) && (await txt(p, '#hx-prep .hx-pw')) === '', [await p.inputValue('#vsel'), await txt(p, '#hx-prep .hx-pw')]);
       // sayfa yenilenince durum diskten okunur
@@ -411,7 +414,7 @@ module.exports = async function (T) {
       w.ttsReqs.length = 0;
       const stats = () => p.evaluate(() => Object.assign({}, window.__hx.ttsStats));
       await p.evaluate(() => { window.__spoken = []; });
-      const s0 = await stats(), qn = +/(\d+) soruluk quiz/.exec(await txt(p, '#app'))[1];
+      const s0 = await stats(), qn = +/(\d+) bilgi sorusu/.exec(await txt(p, '#app'))[1];
       await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 15000 });
       let prev = '';
       for (let qi = 0; qi < qn; qi++) {

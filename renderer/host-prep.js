@@ -42,11 +42,11 @@
     var row = el('div', { 'class': 'row hx-prow' });
     var go = el('button', { type: 'button', 'class': 'm', id: 'hx-pgo' }, 'Şimdi hazırla');
     var stop = el('button', { type: 'button', id: 'hx-pstop' }, 'Durdur');
-    var sel = el('button', { type: 'button', id: 'hx-psel' }, 'Yapay zekâ sesini seç');
+    var sel = el('button', { type: 'button', id: 'hx-psel' }, 'Doğal sesi seç');
     var del = el('button', { type: 'button', id: 'hx-pdel' }, 'Bu seminerin seslerini sil');
     var key = el('button', { type: 'button', id: 'hx-pkey' }, 'Ayarları aç');
     [go, stop, sel, del, key].forEach(function (b) { row.appendChild(b); });
-    var note = el('p', { 'class': 'mu hx-pn' }, 'Anlatımın tamamı (slaytlar, quiz soruları ve açıklamalar) yapay zekâ sesiyle şimdiden üretilip bu bilgisayara kaydedilir. Seminer sırasında beklemek ve internete bağlı olmak gerekmez; aynı ses için ikinci kez ücret çıkmaz. Hazırlık, Ayarlar’daki ses ve konuşma modeli için yapılır; seminerde “Ses” listesinden “Yapay zekâ sesi” seçili olmalıdır. Google sesi seçiliyse metin Google’a gönderilir ve kullanım ücretlendirilebilir; bilgisayardaki ses ücretsizdir.');
+    var note = el('p', { 'class': 'mu hx-pn' }, 'Anlatımın tamamı (slaytlar, sorular ve açıklamalar) doğal sesle şimdiden üretilip bu bilgisayara kaydedilir. Seminer sırasında beklemek ve internete bağlı olmak gerekmez; aynı ses için ikinci kez ücret çıkmaz. Hazırlık, Ayarlar’daki ses ve konuşma modeli için yapılır; seminerde “Ses” listesinden “Doğal ses” seçili olmalıdır. Google sesi seçiliyse metin Google’a gönderilir ve kullanım ücretlendirilebilir; bilgisayardaki ses ücretsizdir.');
     [h, st, bar, warn, row, note].forEach(function (x) { box.appendChild(x); });
     return { box: box, st: st, bar: bar, warn: warn, go: go, stop: stop, sel: sel, del: del, key: key };
   }
@@ -62,13 +62,13 @@
     v.bar.hidden = !(running || (have > 0 && !ready));
     var txt;
     if (running) txt = (job.stop ? 'Durduruluyor… ' : 'Hazırlanıyor: ') + have + ' / ' + total + ' parça' + (job.note ? ' · ' + job.note : '');
-    else if (ready) txt = 'Hazır: ' + total + ' parçanın tamamı kayıtlı · yaklaşık ' + dur(d.ms) + ' ses · ' + size(d.bytes) + '. Bu seminer yapay zekâ sesiyle internetsiz ve ek ücret olmadan anlatılabilir.';
+    else if (ready) txt = 'Hazır: ' + total + ' parçanın tamamı kayıtlı · yaklaşık ' + dur(d.ms) + ' ses · ' + size(d.bytes) + '. Bu seminer doğal sesle internetsiz ve ek ücret olmadan anlatılabilir.';
     else if (have > 0) txt = 'Kısmen hazır: ' + have + ' / ' + total + ' parça kayıtlı. “Devam et” kalanları üretir.';
     else txt = 'Hazır değil: ' + total + ' ses parçası üretilecek (yaklaşık ' + dur(d.chars / AVG_CPS * 1000) + ' ses, ' + size(d.chars / AVG_CPS * 48000) + ').';
     v.st.textContent = txt;
     var err = job && !job.running && job.err ? job.err : null;
     v.warn.className = 'hx-pw' + (err ? ' hx-bad' : '');
-    v.warn.textContent = err ? ((err.message || 'Hazırlık durdu.') + ' ' + (HINT[err.code] || '')).trim() : (!running && !ready && !d.hasKey && have < total ? 'Hazırlamak için Google (Gemini) anahtarı ya da Ayarlar’dan indirilen ücretsiz ses gerekir. İkisi de yoksa seminer cihaz sesiyle anlatılabilir.' : (!running && have > 0 && !cloudSelected() ? 'Şu an “Ses” listesinde cihaz sesi seçili; hazırlanan sesleri kullanmak için “Yapay zekâ sesi”nı seçin.' : ''));
+    v.warn.textContent = err ? ((err.message || 'Hazırlık durdu.') + ' ' + (HINT[err.code] || '')).trim() : (!running && !ready && !d.hasKey && have < total ? 'Hazırlamak için Google (Gemini) anahtarı ya da Ayarlar’dan indirilen ücretsiz ses gerekir. İkisi de yoksa seminer cihaz sesiyle anlatılabilir.' : (!running && have > 0 && !cloudSelected() ? 'Şu an “Ses” listesinde cihaz sesi seçili; hazırlanan sesleri kullanmak için “Doğal ses”nı seçin.' : ''));
     v.go.hidden = running || ready || !d.hasKey && have < total;
     v.go.textContent = have > 0 ? 'Devam et' : 'Şimdi hazırla';
     v.stop.hidden = !running || !!job.stop;
@@ -149,7 +149,7 @@
     var info = el('p', { 'class': 'mu', id: 'hx-cinfo', role: 'status' }), row = el('div', { 'class': 'hx-row' });
     var clr = el('button', { type: 'button', id: 'hx-cclear' }, 'Tüm hazır sesleri sil');
     row.appendChild(clr);
-    sec.appendChild(h); sec.appendChild(el('p', { 'class': 'mu' }, 'Yapay zekâ sesiyle üretilen parçalar bu bilgisayara kaydedilir; aynı metin tekrar okunurken yeniden üretilmez. Seminer başına yaklaşık 30 MB yer tutar.')); sec.appendChild(info); sec.appendChild(row);
+    sec.appendChild(h); sec.appendChild(el('p', { 'class': 'mu' }, 'Doğal sesle üretilen parçalar bu bilgisayara kaydedilir; aynı metin tekrar okunurken yeniden üretilmez. Seminer başına yaklaşık 30 MB yer tutar.')); sec.appendChild(info); sec.appendChild(row);
     box.appendChild(sec);
     async function paintInfo() { try { var c = await call('ttsCacheInfo'); info.textContent = c.files ? (c.files + ' ses dosyası · ' + size(c.bytes)) : 'Kayıtlı ses yok.'; clr.disabled = !c.files; } catch (e) { info.textContent = ''; } }
     clr.onclick = async function () {

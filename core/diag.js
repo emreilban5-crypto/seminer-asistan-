@@ -158,7 +158,7 @@ function createDiag(d) {
       },
     },
     {
-      id: 'tts', title: 'Yapay zekâ sesi (isteğe bağlı)', needs: ['net'], paid: true,
+      id: 'tts', title: 'Doğal ses (isteğe bağlı)', needs: ['net'], paid: true,
       async run() {
         const vo = d.settings.get().voice, loc = vo.engine === 'local';
         if (!loc && !d.secrets.has('gemini')) return res('skip', 'Google (Gemini) anahtarı yok; bulut sesi kullanılmayacak, cihaz sesi okur.', 'Daha doğal bir ses için Ayarlar’dan Gemini anahtarı ekleyebilirsiniz.');

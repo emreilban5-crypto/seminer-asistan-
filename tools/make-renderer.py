@@ -62,9 +62,9 @@ rep('metni bu tarayıcıda okunur. Takvim ve konu metinleri ise yapay zekâya g�
 rep('Bu sayfa açık kalmalı.', 'Bu pencere açık kalmalı.')
 
 # --- 3. Ses ---
-rep('flash("Claude sesi bu görünümde kapalı; anlatım yazı olarak gösteriliyor.")', 'flash("Yapay zekâ sesi kapalı; anlatım yazı olarak gösteriliyor.")')
-rep('flash("Claude sesi şu anda kullanılamıyor; tarayıcı sesine geçildi.")', 'flash("Yapay zekâ sesi şu anda kullanılamıyor; cihaz sesine geçildi.")')
-rep('Claude sesi (deneme)', 'Yapay zekâ sesi')
+rep('flash("Claude sesi bu görünümde kapalı; anlatım yazı olarak gösteriliyor.")', 'flash("Doğal ses kapalı; anlatım yazı olarak gösteriliyor.")')
+rep('flash("Claude sesi şu anda kullanılamıyor; tarayıcı sesine geçildi.")', 'flash("Doğal ses şu anda kullanılamıyor; cihaz sesine geçildi.")')
+rep('Claude sesi (deneme)', 'Doğal ses')
 rep('Mikrofon izni verilmedi ya da bu ortamda desteklenmiyor. Sesli soru için Chrome ya da Edge tarayıcısında açın; şimdilik soruyu yazabilirsiniz.',
     'Mikrofon ya da ses tanıma çalışmadı. Mikrofon iznini ve Ayarlar’daki anahtarı kontrol edin; şimdilik soruyu yazabilirsiniz.')
 

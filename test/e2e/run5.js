@@ -76,7 +76,7 @@ module.exports = async function (T) {
     ok('M Gemini anahtarı kaydedildi, OpenAI anahtarı ayrı duruyor', sg.hasKey.gemini === true && sg.hasKey.openai === true && sg.settings.provider === 'gemini', sg.hasKey);
     const keyFile = fs.readFileSync(path.join(w.dataDir, 'anahtarlar.json'), 'utf8');
     ok('M iki anahtar da dosyada düz metin değil', !keyFile.includes('GEMINIKEY') && !keyFile.includes('ABCDEFGH'));
-    ok('M üst şerit: Google Gemini · anahtar kayıtlı', /Google Gemini · anahtar kayıtlı/.test(await txt(p, '#hx-who')), await txt(p, '#hx-who'));
+    ok('M üst şerit: Google Gemini · anahtar kayıtlı', /Google Gemini · anahtar kayıtlı/.test(await p.getAttribute('#hx-bar', 'data-ai')), await p.getAttribute('#hx-bar', 'data-ai'));
     await p.click('#hx-test'); await waitTxt(p, '#hx-testres', 'Bağlantı çalışıyor');
     ok('M bağlantı denemesi: yalnızca metin üreten 4 model listelendi', /4 model listelendi/.test(await txt(p, '#hx-testres')), await txt(p, '#hx-testres'));
     ok('M deneme isteği Gemini’ye gitti, anahtar x-goog-api-key başlığında', gem().length >= 1 && gem()[gem().length - 1].auth === GKEY, gem().map((c) => c.auth));
@@ -102,7 +102,7 @@ module.exports = async function (T) {
     await T.toEnd(p); await p.click('#qb'); await p.fill('#qi', 'Kurtuluş Savaşı ne zaman başladı?'); const n1 = w.log.length; await p.click('#qs');
     await waitTxt(p, '#qa2', 'Bu olay 1919');
     const qa = w.log[n1];
-    ok('M yazılı soru Gemini’de, orta modelle, düz metin olarak', qa.provider === 'gemini' && qa.model === 'gemini-3.8-flash' && !qa.json && !qa.tools, [qa.provider, qa.model]);
+    ok('M yazılı soru Gemini’de, orta modelle, düz metin olarak, web aramasıyla', qa.provider === 'gemini' && qa.model === 'gemini-3.8-flash' && !qa.json && !!qa.tools, [qa.provider, qa.model]);
     await p.click('#rs'); await p.waitForSelector('.wkc');
 
     // sesli soru: Gemini WAV’ı satır içi ses olarak alır

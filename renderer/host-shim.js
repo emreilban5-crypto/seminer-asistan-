@@ -100,6 +100,12 @@
     return good.concat(unknown);
   };
 
+  // ---------- soru-cevap: seminer metni + internet bilgisi (çekirdek harmanlar) ----------
+  HX.qa = async function (prompt, question, topic) {
+    try { return await call('qaAsk', [{ id: 'qa' + Date.now().toString(36), prompt: prompt, question: question, topic: topic }]); }
+    catch (e) { if (e && e.code !== 'cancelled') aiError(e); throw e; }
+  };
+
   // ---------- video araması ----------
   // YouTube anahtarı kayıtlıysa ücretsiz YouTube araması, yoksa yapay zekânın web araması (orig) kullanılır.
   HX.vs = async function (topic, orig) {

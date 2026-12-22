@@ -13,7 +13,7 @@ module.exports = async function (T) {
     await p.click('#rg'); await waitTag(p, 'Paket hazırlama', 5000); await waitTag(p, 'Onay ekranı', 60000);
     const after = readJson(w, 'packages/soy'), calls = w.log.slice(n0);
     ok('D yeni paket yazıldı (sürüm değişti)', after && after.pkgAt !== before.pkgAt, [before && before.pkgAt, after && after.pkgAt]);
-    ok('D üç yapay zekâ çağrısı: slayt, quiz, kaynak denetimi', calls.length === 3 && /SLAYTLARINI/.test(calls[0].input) && /QUIZ VE DİĞER/.test(calls[1].input) && /titiz bir kaynak/.test(calls[2].input), calls.map((c) => c.head));
+    ok('D üç yapay zekâ çağrısı: slayt, quiz, kaynak denetimi', calls.length === 3 && /SLAYTLARINI/.test(calls[0].input) && /BİLGİ SORULARI VE DİĞER/.test(calls[1].input) && /titiz bir kaynak/.test(calls[2].input), calls.map((c) => c.head));
     ok('D hepsi güçlü model, JSON kipinde, anahtarla', calls.every((c) => c.model === 'gpt-6.3-astra' && c.json && c.auth === 'Bearer ' + KEY), calls.map((c) => [c.model, c.json, c.auth]));
     ok('D paket yapısı: video durağı, 4 quiz, kapanış', after.slides.filter((s) => s.k === 'video').length === 1 && after.slides.filter((s) => s.k === 'quiz').length === 4 && after.slides[after.slides.length - 1].k === 'end', after.slides.map((s) => s.k || 'c').join(','));
     ok('D yapay zekâ “metne göre” yazsa bile pakette kalmadı; talimatta yasak yazılı', !/metne göre/i.test(JSON.stringify(after.slides)) && /Kaynağı ANMA/.test(calls[0].input) && /Kaynağı ANMA/.test(calls[1].input));

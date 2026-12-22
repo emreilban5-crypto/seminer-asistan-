@@ -5,7 +5,6 @@
 #hx-logo{display:block;width:46px;height:46px;object-fit:contain;flex:0 0 auto;background:#fff;border-radius:50%;padding:2px}
 #hx-logo.hx-own{width:auto;max-width:120px;border-radius:6px;padding:3px}
 #hx-org{min-width:0;overflow-wrap:anywhere}
-#hx-bar .hx-who{font-size:.82rem}
 #hx-bar .hx-top button{min-height:38px;padding:6px 12px;background:transparent;color:var(--onhd);border-color:var(--onhd)}
 #hx-bar .hx-top button:hover{background:var(--onhd);color:var(--hd)}
 #hx-bar .hx-top button:focus-visible{outline-color:var(--onhd)}
@@ -77,3 +76,13 @@
 #hx-look input[type=color]{width:52px;height:38px;padding:2px;border:1.5px solid var(--ln);border-radius:5px;background:var(--bg);cursor:pointer}
 #hx-look input[type=text]{flex:1 1 220px;width:auto;padding:9px;border:1.5px solid var(--ln);border-radius:5px;background:var(--bg);color:var(--ink)}
 #hx-look input[type=file]{max-width:100%}
+#hx-open{display:inline-flex;align-items:center;gap:8px}
+.hx-gear{width:24px;height:24px;flex:0 0 auto;transition:transform .35s ease}
+#hx-open:hover .hx-gear{transform:rotate(45deg)}
+@media(prefers-reduced-motion:reduce){.hx-gear{transition:none}#hx-open:hover .hx-gear{transform:none}}
+#hx-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:12px 0 4px}
+#hx-quick button{display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;border-color:var(--ln);background:var(--bg)}
+#hx-quick button:hover{border-color:var(--ac)}
+#hx-quick svg{width:30px;height:30px;flex:0 0 auto;color:var(--ac)}
+#hx-quick b,#hx-quick small{display:block;line-height:1.3}
+#hx-quick small{color:var(--mu);font-size:.85rem}

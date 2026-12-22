@@ -7,6 +7,7 @@ const { createStore } = require('./store');
 const { createSettings, createSecrets, createLogo, PROVIDERS, KEY_NAMES } = require('./settings');
 const { createAI, PROVIDERS: AIP } = require('./ai');
 const { checkVideos, searchVideos } = require('./video');
+const { webFacts } = require('./web-facts');
 const { createTtsCache } = require('./tts-cache');
 const { createLocalTts, RATE: LOCAL_RATE } = require('./local-tts');
 const { createDiag } = require('./diag');
@@ -74,7 +75,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     logoSet: (dataUrl, icon) => { logo.set(dataUrl, icon); return logo.get(); },
     iconState: () => runtime.icon || null,  // masaüstü simgesi değişti mi (ana süreç doldurur)
     logoClear: () => { logo.clear(); return ''; },
-    keySet: (provider, key) => { secrets.set(provider, key); return api.settingsGet(); },
+    keySet: (provider, key) => { secrets.set(provider, key); runtime.noSearch = null; return api.settingsGet(); },
     keyClear: (provider) => { secrets.clear(provider); return api.settingsGet(); },
     aiRun: (payload) => {
       const p = payload || {};
@@ -88,6 +89,27 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
         maxTokens: Number.isFinite(o.maxTokens) ? Math.max(100, Math.min(64000, o.maxTokens)) : undefined,
       };
       return ai.run({ id: typeof p.id === 'string' ? p.id.slice(0, 80) : undefined, input: p.input, opts });
+    },
+    // “Soru sor”: seminer metni + internet bilgisi harmanlanır. Vikipedi her zaman (ücretsiz) denenir; anahtar izin veriyorsa
+    // yapay zekânın kendi web araması da açılır. İzin yoksa bu oturumda bir daha denenmez ve cevap web aramasız alınır.
+    qaAsk: async (p) => {
+      const q = p || {}, question = String(q.question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      if (!question || typeof q.prompt !== 'string' || q.prompt.length > 200000) throw Object.assign(new Error('Geçersiz istek.'), { code: 'bad_request' });
+      const id = typeof q.id === 'string' ? q.id.slice(0, 80) : undefined, prov = settings.get().provider;
+      const facts = await webFacts(question, q.topic, fetchImpl || fetch).catch(() => []);
+      const input = q.prompt.replace('{{INTERNET}}', () => facts.length ? facts.map((f) => '## ' + f.title + '\n' + f.text).join('\n\n') : '(Şu anda internetten bilgi alınamadı; genel bilginle cevap ver.)');
+      const blocked = () => runtime.noSearch && runtime.noSearch.prov === prov && Date.now() < runtime.noSearch.until;
+      const run = (webSearch) => ai.run({ id, input, timeoutMs: webSearch ? 35000 : undefined, noRetry: webSearch, opts: { tier: 'default', webSearch, maxTokens: 4000 } });
+      let r = null;
+      if (!blocked()) {
+        try { r = await run(true); } catch (e) {
+          if (['cancelled', 'no_key', 'auth', 'network', 'blocked'].includes(e && e.code)) throw e;
+          runtime.noSearch = { prov, until: Date.now() + (e && (e.code === 'quota' || e.code === 'bad_request') ? 12 * 3600e3 : 10 * 60e3) };
+        }
+      }
+      const searched = !!r;
+      if (!r) r = await run(false);
+      return { text: r.text, facts: facts.map((f) => f.title), searched };
     },
     aiCancel: (id) => ai.cancel(String(id)),
     aiTest: () => ai.test(),

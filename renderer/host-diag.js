@@ -196,16 +196,7 @@
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
   }
   HX.openSysCheck = open;
-  var top = bar.querySelector('.hx-top'), settingsBtn = document.getElementById('hx-open');
-  if (top) { var b = el('button', { type: 'button', id: 'hx-sys-open' }, 'Sistem kontrolü'); b.onclick = open; top.insertBefore(b, settingsBtn || null); }
+  (HX.quick = HX.quick || []).push({ id: 'hx-sys-open', title: 'Sistem kontrolü', note: 'Sorun varsa bulur, çözümü yazar', open: open,
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" d="M12 2.800 4.500 5.700v5.500c0 4.600 3.100 8.100 7.500 10 4.400-1.900 7.500-5.400 7.500-10V5.700Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m8.500 12 2.500 2.500 4.600-5"/></svg>' });
 
-  // Ayarlar penceresinde de kısayol
-  var prevExtra = HX.extraSettings;
-  HX.extraSettings = function (box, api) {
-    if (prevExtra) prevExtra(box, api);
-    var s = el('section'), r = el('div', { 'class': 'hx-row' }), bt = el('button', { type: 'button', id: 'hx-sys-from-set' }, 'Sistem kontrolünü aç');
-    s.appendChild(el('h3', null, 'Sorun mu var?')); s.appendChild(el('p', { 'class': 'mu' }, 'Anahtar, internet, modeller, ses ve video gibi her şeyi tek tek dener; neyin düzeltilmesi gerektiğini yazar.'));
-    r.appendChild(bt); s.appendChild(r); box.appendChild(s);
-    bt.onclick = function () { var d = box.closest && box.closest('dialog'); if (d && d.close) d.close(); open(); };
-  };
 })();

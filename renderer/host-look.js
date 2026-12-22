@@ -7,10 +7,11 @@
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------- üst şerit ----------
-  var brand = el('div', { id: 'hx-brand' }), img = el('img', { id: 'hx-logo', alt: '' }), org = el('span', { id: 'hx-org' }, NAME), btn = el('button', { type: 'button', id: 'hx-look-open' }, 'Renkler ve logo');
+  var brand = el('div', { id: 'hx-brand' }), img = el('img', { id: 'hx-logo', alt: '' }), org = el('span', { id: 'hx-org' }, NAME);
   img.hidden = true; brand.appendChild(img); brand.appendChild(org);
-  top.insertBefore(brand, top.firstChild); top.insertBefore(btn, $('hx-open'));
-  btn.onclick = open;
+  top.insertBefore(brand, top.firstChild);
+  (HX.quick = HX.quick || []).push({ id: 'hx-look-open', title: 'Renkler ve logo', note: 'Renk düzeni, açık/koyu, kurum adı', open: function () { open(); },
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 3a9 9 0 1 0 0 18c1.7 0 2.2-1.1 1.7-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3.2C20.700 7.200 17 3 12 3Z"/><g fill="currentColor"><circle cx="7.600" cy="11.500" r="1.400"/><circle cx="10.400" cy="7.400" r="1.400"/><circle cx="15.200" cy="7.900" r="1.400"/></g></svg>' });
   function paintBrand() {
     org.textContent = L.org || NAME;
     img.className = logo ? 'hx-own' : ''; img.src = logo || 'simge.png'; img.hidden = false;

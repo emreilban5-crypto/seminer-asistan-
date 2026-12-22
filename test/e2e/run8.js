@@ -15,7 +15,7 @@ module.exports = async function (T) {
   try {
     w.core.settings.patch({ provider: 'gemini' }); w.core.secrets.set('gemini', 'g-anahtar-12345');
     const p = await open(c, w.url);
-    await p.waitForFunction(() => /anahtar kayıtlı/.test(document.getElementById('hx-who').textContent));
+    await p.waitForFunction(() => /anahtar kayıtlı/.test(document.getElementById('hx-bar').dataset.ai));
     await p.click('[data-row="soy"] button'); await p.waitForSelector('#vf');
     const href = await p.getAttribute('#hx-yts', 'href');
     ok('P “YouTube’da kendim arayayım” bağlantısı konuyla açılır', /^https:\/\/www\.youtube\.com\/results\?search_query=.*T%C3%BCrk/.test(href), href);
@@ -64,7 +64,7 @@ module.exports = async function (T) {
     await p.click('#hx-close');
     await waitTxt(p, '#hx-prep .hx-ps', '^Hazır değil'); w.core.secrets.clear('gemini');
     await p.click('#hx-pgo'); await waitTxt(p, '#hx-prep .hx-ps', '^Hazır: ', 60000);
-    ok('P seminerin tüm sesleri anahtarsız ve ücretsiz hazırlandı', w.ttsReqs.length === 0 && /“Yapay zekâ sesi”/.test(await txt(p, '#hx-prep .hx-pw')), await txt(p, '#hx-prep'));
+    ok('P seminerin tüm sesleri anahtarsız ve ücretsiz hazırlandı', w.ttsReqs.length === 0 && /“Doğal ses”/.test(await txt(p, '#hx-prep .hx-pw')), await txt(p, '#hx-prep'));
     await p.click('#hx-psel'); await p.check('#ok'); await p.click('#go'); await T.sleep(1500);
     ok('P seminer yerel sesle çalıyor: hata yok, Google isteği yok', w.ttsReqs.length === 0 && (await p.evaluate(() => window.__hx.ttsStats.played)) > 0 && await p.evaluate(() => document.getElementById('hx-banner').hidden || !/kullanılamadı/.test(document.getElementById('hx-banner').textContent)), await txt(p, '#hx-banner'));
     ok('P CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0);

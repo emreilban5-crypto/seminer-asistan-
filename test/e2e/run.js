@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const { startWorld, HOST_INIT, sleep } = require('./world');
 const fake = require('./fakeai');
 
-const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R').split(',');
+const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S').split(',');
 const PDF = process.env.SEMINER_TEST_PDF || path.join(__dirname, '..', 'fixtures', 'takvim.pdf');
 const KEY = 'sk-test-ABCDEFGH12345';
 const results = [];
@@ -66,7 +66,7 @@ function makeWav(file, toneSec, silenceSec) {
       ok('A hazır paketler: tohum + yerleşik iki konu (' + readyExpected + ')', ready === readyExpected, [ready, readyExpected]);
       ok('A ilk açılışta ayar penceresi kendiliğinden açık', await p.evaluate(() => !!document.querySelector('#hx-dlg[open]')));
       ok('A uyarı şeridi: anahtar gerekir', /API anahtarı gerekir/.test(await txt(p, '#hx-banner')) && await p.evaluate(() => !document.getElementById('hx-banner').hidden));
-      ok('A üst şerit: OpenAI · anahtar yok', /OpenAI · anahtar yok/.test(await txt(p, '#hx-who')), await txt(p, '#hx-who'));
+      ok('A üst şerit: OpenAI · anahtar yok', /OpenAI · anahtar yok/.test(await p.getAttribute('#hx-bar', 'data-ai')), await p.getAttribute('#hx-bar', 'data-ai'));
       ok('A ekranda “Claude” geçmiyor', !/Claude/i.test(await p.evaluate(() => document.body.innerText + document.title)));
       ok('A Google yazı tipi bağlantısı yok', await p.evaluate(() => !document.querySelector('link[href*="googleapis"]')));
       ok('A CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0, await p.evaluate(() => window.__csp));
@@ -78,7 +78,7 @@ function makeWav(file, toneSec, silenceSec) {
       await waitTxt(p, '#hx-keystate', 'Anahtar kayıtlı');
       ok('B anahtar kaydedildi, alan boşaldı', (await p.inputValue('#hx-key')) === '');
       ok('B şifreli saklanıyor yazısı', /şifreli saklanıyor/.test(await txt(p, '#hx-keystate')));
-      ok('B üst şerit: anahtar kayıtlı, uyarı kalktı', /anahtar kayıtlı/.test(await txt(p, '#hx-who')) && await p.evaluate(() => document.getElementById('hx-banner').hidden));
+      ok('B üst şerit: anahtar kayıtlı, uyarı kalktı', /anahtar kayıtlı/.test(await p.getAttribute('#hx-bar', 'data-ai')) && await p.evaluate(() => document.getElementById('hx-banner').hidden));
       const raw = fs.readFileSync(path.join(w.dataDir, 'anahtarlar.json'), 'utf8');
       ok('B anahtar dosyada düz metin değil', !raw.includes(KEY) && /"enc":true/.test(raw));
       const leak = await p.evaluate((k) => document.documentElement.outerHTML.includes(k) || JSON.stringify(Object.assign({}, localStorage)).includes(k) || JSON.stringify(Object.assign({}, sessionStorage)).includes(k), KEY);
@@ -107,14 +107,14 @@ function makeWav(file, toneSec, silenceSec) {
       await p.click('#hx-mreset'); await waitTxt(p, '#hx-mres', 'Varsayılan adlar');
       ok('C varsayılana dön', w.core.settings.get().models.openai.complex === 'gpt-6.3-astra' && (await p.inputValue('#hx-m-complex')) === 'gpt-6.3-astra');
       await p.check('input[name=hx-prov][value=gemini]'); await waitTxt(p, '#hx-keystate', 'Henüz anahtar girilmemiş');
-      ok('C Gemini seçilince anahtar yok, model adları Gemini’ye döndü', (await p.inputValue('#hx-m-default')) === 'gemini-3.8-flash' && /Google Gemini · anahtar yok/.test(await txt(p, '#hx-who')) && await p.evaluate(() => !document.getElementById('hx-banner').hidden), await txt(p, '#hx-who'));
+      ok('C Gemini seçilince anahtar yok, model adları Gemini’ye döndü', (await p.inputValue('#hx-m-default')) === 'gemini-3.8-flash' && /Google Gemini · anahtar yok/.test(await p.getAttribute('#hx-bar', 'data-ai')) && await p.evaluate(() => !document.getElementById('hx-banner').hidden), await p.getAttribute('#hx-bar', 'data-ai'));
       ok('C sağlayıcı seçimi kalıcı', w.core.settings.get().provider === 'gemini');
       await p.check('input[name=hx-prov][value=openai]'); await waitTxt(p, '#hx-keystate', 'Anahtar kayıtlı');
       ok('C OpenAI’ya dönünce uyarı kalktı', await p.evaluate(() => document.getElementById('hx-banner').hidden));
       await p.click('#hx-close'); await p.waitForFunction(() => !document.querySelector('#hx-dlg[open]'));
       ok('C pencere kapandı', true);
       await p.reload(); await p.waitForSelector('.wkc');
-      ok('C yeniden açılışta pencere kendiliğinden açılmıyor, anahtar kayıtlı', await p.evaluate(() => !document.querySelector('#hx-dlg[open]')) && /anahtar kayıtlı/.test(await txt(p, '#hx-who')));
+      ok('C yeniden açılışta pencere kendiliğinden açılmıyor, anahtar kayıtlı', await p.evaluate(() => !document.querySelector('#hx-dlg[open]')) && /anahtar kayıtlı/.test(await p.getAttribute('#hx-bar', 'data-ai')));
     }
   } catch (e) { ok('BEKLENMEYEN HATA (A-C): ' + e.message.split('\n')[0], false, e.stack.split('\n').slice(0, 3)); }
 

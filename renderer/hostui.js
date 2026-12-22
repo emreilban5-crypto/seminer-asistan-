@@ -19,8 +19,9 @@
   };
 
   // ---------- üst şerit ----------
-  var top = el('div', { 'class': 'hx-top' }), who = el('span', { 'class': 'hx-who', id: 'hx-who' }), openBtn = el('button', { type: 'button', id: 'hx-open' }, 'Ayarlar');
-  top.appendChild(who); top.appendChild(openBtn); HX.top = top; HX.el = el;
+  var top = el('div', { 'class': 'hx-top' }), openBtn = el('button', { type: 'button', id: 'hx-open' });
+  openBtn.innerHTML = '<svg class="hx-gear" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9.97 3.54L10.34 0.92L13.66 0.92L14.03 3.54L16.55 4.58L18.66 3.00L21.00 5.34L19.42 7.45L20.46 9.97L23.08 10.34L23.08 13.66L20.46 14.03L19.42 16.55L21.00 18.66L18.66 21.00L16.55 19.42L14.03 20.46L13.66 23.08L10.34 23.08L9.97 20.46L7.45 19.42L5.34 21.00L3.00 18.66L4.58 16.55L3.54 14.03L0.92 13.66L0.92 10.34L3.54 9.97L4.58 7.45L3.00 5.34L5.34 3.00L7.45 4.58ZM12 5.6a6.4 6.4 0 1 0 0 12.8a6.4 6.4 0 1 0 0-12.8Z"/><path fill="currentColor" d="M13.75 8.11A4.4 4.4 0 1 0 15.21 14.65A3.5 3.5 0 1 1 13.75 8.11Z"/></svg>' + '<span>Ayarlar</span>';  // özgün simge: dişli içinde hilal
+  top.appendChild(openBtn); HX.top = top; HX.el = el;
   var banner = el('div', { id: 'hx-banner', role: 'status', hidden: '' }), bmsg = el('p'), bbtn = el('button', { type: 'button', id: 'hx-banner-open', 'class': 'm' }, 'Ayarları aç');
   banner.appendChild(bmsg); banner.appendChild(bbtn);
   bar.appendChild(top); bar.appendChild(banner);
@@ -34,11 +35,11 @@
   function paintTop() {
     if (!S) return;
     var p = S.settings.provider, has = S.hasKey[p];
-    who.textContent = 'Yapay zekâ: ' + provName(p) + (has ? ' · anahtar kayıtlı' : ' · anahtar yok');
+    bar.dataset.ai = provName(p) + (has ? ' · anahtar kayıtlı' : ' · anahtar yok');  // ekranda gösterilmez
     if (!has) showBanner('Yapay zekâ henüz ayarlanmadı. Paket hazırlama, video arama ve sesli soru için API anahtarı gerekir.');
     else hideBanner();
   }
-  async function refresh() { try { await load(); paintTop(); } catch (e) { who.textContent = 'Ayarlar okunamadı: ' + (e && e.message || ''); } }
+  async function refresh() { try { await load(); paintTop(); } catch (e) { showBanner('Ayarlar okunamadı: ' + (e && e.message || '')); } }
 
   window.addEventListener('hx-ai-error', function (ev) {
     var d = ev.detail || {};
@@ -46,7 +47,7 @@
   });
   window.addEventListener('hx-tts-error', function (ev) {
     if (dlg && dlg.open) return;  // ayarlar açıkken sonuç “Sesi dene” satırında gösterilir
-    showBanner('Yapay zekâ sesi kullanılamadı, cihaz sesine geçildi. ' + ((ev.detail && ev.detail.message) || ''));
+    showBanner('Seçilen ses kullanılamadı, cihaz sesine geçildi. ' + ((ev.detail && ev.detail.message) || ''));
   });
 
   // ---------- ayarlar penceresi ----------
@@ -55,6 +56,7 @@
     var f = el('form', { 'class': 'hx-form', method: 'dialog' });
     f.innerHTML =
       '<h2 id="hx-h">Ayarlar</h2>' +
+      '<div id="hx-quick"></div>' +
       '<section><h3>Yapay zekâ sağlayıcısı</h3><div class="hx-row" role="radiogroup" aria-label="Sağlayıcı">' +
       '<label class="hx-radio"><input type="radio" name="hx-prov" value="openai"> OpenAI</label>' +
       '<label class="hx-radio"><input type="radio" name="hx-prov" value="gemini"> Google Gemini</label></div>' +
@@ -74,8 +76,8 @@
       '<p class="mu">Ücretsiz Google (Gemini) anahtarında web araması kapalıdır. Buraya ücretsiz bir YouTube Data API anahtarı girerseniz uygulama videoyu doğrudan YouTube’da arar (günde 100 arama, kart gerekmez).</p>' +
       '<div class="hx-row"><input type="password" id="hx-ykey" autocomplete="off" spellcheck="false" aria-label="YouTube Data API anahtarı" placeholder="YouTube anahtarını buraya yapıştırın"><button type="button" id="hx-ysave">Kaydet ve dene</button><button type="button" id="hx-yclear">Sil</button></div>' +
       '<p id="hx-ystate" class="mu" role="status"></p><p><a href="#" id="hx-ylink1">1. YouTube Data API’yi etkinleştir</a> · <a href="#" id="hx-ylink2">2. Anahtar oluştur</a></p></section>' +
-      '<section id="hx-vsec"><h3>Yapay zekâ sesi (isteğe bağlı)</h3>' +
-      '<p class="mu">Cihazın kendi sesi robot gibi duyulabilir. Daha doğal bir anlatım için iki seçenek var; seminer onay ekranındaki “Ses” listesinden “Yapay zekâ sesi”ni seçince devreye girer.</p>' +
+      '<section id="hx-vsec"><h3>Doğal ses (isteğe bağlı)</h3>' +
+      '<p class="mu">Cihazın kendi sesi robot gibi duyulabilir. Daha doğal bir anlatım için iki seçenek var; seminer onay ekranındaki “Ses” listesinden “Doğal ses”i seçince devreye girer.</p>' +
       '<div role="radiogroup" aria-label="Ses kaynağı"><label class="hx-radio"><input type="radio" name="hx-veng" value="local"> <span><b>Bu bilgisayarda çalışan ses</b>: ücretsiz, sınırsız, internetsiz. Bir kez indirilir.</span></label>' +
       '<label class="hx-radio"><input type="radio" name="hx-veng" value="gemini"> <span><b>Google bulut sesi</b>: Gemini anahtarı gerekir, metin Google’a gönderilir. Ücretsiz anahtarda günlük sınır vardır.</span></label></div>' +
       '<div id="hx-lbox"><div class="hx-row"><button type="button" id="hx-linst" class="m">Ücretsiz sesi indir</button><button type="button" id="hx-lcancel">İndirmeyi durdur</button><button type="button" id="hx-lrem">İndirilen sesi sil</button></div>' +
@@ -125,6 +127,11 @@
     $('hx-yclear').onclick = async function () { try { S = await call('keyClear', ['youtube']); paintYt(); } catch (e) { ysay('hx-bad', e.message || 'Silinemedi.'); } };
     [['hx-ylink1', 'https://console.cloud.google.com/apis/library/youtube.googleapis.com'], ['hx-ylink2', 'https://console.cloud.google.com/apis/credentials']].forEach(function (x) { $(x[0]).onclick = function (e) { e.preventDefault(); if (window.host.openExternal) window.host.openExternal(x[1]); }; });
     dlg.addEventListener('close', function () { if (testing && HX.tts) HX.tts.stop(); testing = false; });
+    // Renkler ve logo, Sistem kontrolü: pencerenin en üstünde iki büyük düğme (host-look.js ve host-diag.js ekler)
+    (HX.quick || []).forEach(function (q) {
+      var b = el('button', { type: 'button', id: q.id }); b.innerHTML = q.icon; var t = el('span'); t.appendChild(el('b', null, q.title)); t.appendChild(el('small', null, q.note)); b.appendChild(t);
+      b.onclick = function () { dlg.close(); q.open(); }; $('hx-quick').appendChild(b);
+    });
     if (HX.extraSettings) HX.extraSettings($('hx-extra'), { call: call, get: function () { return S; }, reload: load });
   }
 
@@ -145,7 +152,7 @@
     sel.value = (S.settings.voice && S.settings.voice.name) || t.defaultVoice || '';
     $('hx-vkeybox').hidden = has; $('hx-vkey').value = '';
     o.className = has ? 'hx-ok' : 'mu';
-    o.textContent = has ? ((S.settings.provider === 'gemini' ? 'Metin yapay zekâsıyla aynı Google anahtarı kullanılıyor.' : 'Google anahtarı kayıtlı; yalnızca konuşma için kullanılır.') + ' Kullanmak için seminer onay ekranındaki “Ses” listesinden “Yapay zekâ sesi”ni seçin.') : 'Bulut sesi için Google (Gemini) anahtarı gerekir. Anahtar yoksa cihaz sesi kullanılır.';
+    o.textContent = has ? ((S.settings.provider === 'gemini' ? 'Metin yapay zekâsıyla aynı Google anahtarı kullanılıyor.' : 'Google anahtarı kayıtlı; yalnızca konuşma için kullanılır.') + ' Kullanmak için seminer onay ekranındaki “Ses” listesinden “Doğal ses”i seçin.') : 'Bulut sesi için Google (Gemini) anahtarı gerekir. Anahtar yoksa cihaz sesi kullanılır.';
     $('hx-m-tts').value = (S.settings.tts && S.settings.tts.gemini) || t.model || '';
     $('hx-referer').value = S.settings.referer || ''; $('hx-refres').textContent = '';
   }
@@ -163,7 +170,7 @@
   }
   async function tryVoice() {
     var b = $(S.settings.voice.engine === 'local' ? 'hx-ltry' : 'hx-vtry'), t = HX.makeTts && HX.makeTts();
-    if (!t) { vsay('hx-bad', 'Yapay zekâ sesi bu ortamda kullanılamıyor.'); return; }
+    if (!t) { vsay('hx-bad', 'Doğal ses bu ortamda kullanılamıyor.'); return; }
     if (t.active()) { vsay('mu', 'Şu anda bir okuma sürüyor. Bitince ya da durdurunca deneyin.'); return; }
     b.disabled = true; testing = true; vsay('mu', 'Ses hazırlanıyor…');
     try { await t.speak([{ text: 'Merhaba! Bugünkü seminerimize hoş geldiniz. Birlikte ilginç bir hikâyeyi dinleyeceğiz.' }], { rate: 1 }); vsay('hx-ok', 'Ses çalındı.'); }

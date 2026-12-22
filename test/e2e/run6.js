@@ -29,7 +29,7 @@ module.exports = async function (T) {
   await p.selectOption('#vsel', '__claude__');
   await p.evaluate(() => { window.__spoken = []; });
   await p.click('#vt');
-  await waitTxt(p, '#hx-banner', 'Yapay zekâ sesi kullanılamadı', 8000);
+  await waitTxt(p, '#hx-banner', 'Seçilen ses kullanılamadı', 8000);
   const fl = await txt(p, '#fl');
   ok('N anahtar yokken sunucuya istek gitmedi', reqs().length === 0, reqs().length);
   ok('N neden şeritte yazıyor (Google anahtarı gerekir)', /Google \(Gemini\) anahtarı gerekir/.test(await txt(p, '#hx-banner')), await txt(p, '#hx-banner'));
@@ -128,7 +128,7 @@ module.exports = async function (T) {
   for (const [code, status, body, re] of [['401', 401, { error: { message: 'API key not valid. Please pass a valid API key.', status: 'UNAUTHENTICATED' } }, /anahtar/i], ['429', 429, { error: { message: 'Quota exceeded', status: 'RESOURCE_EXHAUSTED' } }, /kota|limit|bakiye|sınır/i]]) {
     w.tts.fail = { status, body }; w.ttsReqs.length = 0;
     await p.selectOption('#vsel', '__claude__'); await p.evaluate(() => { window.__spoken = []; const b = document.getElementById('hx-banner'); b.hidden = true; b.querySelector('p').textContent = ''; });
-    await p.click('#vt'); await p.waitForFunction(() => !document.getElementById('hx-banner').hidden && /Yapay zekâ sesi kullanılamadı/.test(document.getElementById('hx-banner').textContent), null, { timeout: 8000 });
+    await p.click('#vt'); await p.waitForFunction(() => !document.getElementById('hx-banner').hidden && /Seçilen ses kullanılamadı/.test(document.getElementById('hx-banner').textContent), null, { timeout: 8000 });
     const bt = await txt(p, '#hx-banner');
     ok('N ' + code + ': tek istek, cihaz sesine geçildi, neden anlaşılır', reqs().length === 1 && (await spoken()).some((t) => /Merhaba/.test(t)) && re.test(bt), [reqs().length, bt]);
   }

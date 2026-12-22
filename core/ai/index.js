@@ -50,13 +50,13 @@ function createAI(deps) {
 
   const retryable = (e) => e && (e.code === 'rate_limited' || e.code === 'provider_error' || e.code === 'network');
 
-  async function withRetry(fn, userSignal, timeoutMs) {
+  async function withRetry(fn, userSignal, timeoutMs, once) {
     let last;
     for (let i = 0; i <= delays.length; i++) {
       const sig = linkedSignal(userSignal, timeoutMs);
       try { return await fn(sig); } catch (e) {
         last = e;
-        if (!retryable(e) || i === delays.length) throw e;
+        if (once || !retryable(e) || i === delays.length) throw e;
         await sleep(Math.max(delays[i], e.retryAfterMs || 0), userSignal);
       } finally { sig.done(); }
     }
@@ -90,7 +90,7 @@ function createAI(deps) {
         const req = p.buildRequest(ctx, cfg);
         let r;
         try {
-          const j = await withRetry((sig) => send(req, sig, p.id), ctl.signal, timeoutMs);
+          const j = await withRetry((sig) => send(req, sig, p.id), ctl.signal, timeoutMs, payload.noRetry);
           r = p.parseResponse(j);
         } catch (e) {
           // JSON kipi desteklenmiyorsa bir kez JSON kipsiz dene

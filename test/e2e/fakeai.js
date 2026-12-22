@@ -61,7 +61,8 @@ function answer(input, M) {
       { title: 'Uydurma başlık iki', url: 'https://youtu.be/goodvideo02', channel: 'Kanal İki', why: 'Üniversite kanalı.' },
     ]);
   }
-  if (/Sen gençlere seminer anlatan bir tarih eğitmenisin/.test(input)) return 'Metne göre bu olay 1919’da başladı. Ayrıntıyı salondaki hocaya da sorabilirsiniz.';
+  if (/Salondan bir soru geldi/.test(input)) return 'Metne göre bu olay **1919**’da başladı [1]. ([Vikipedi](https://tr.wikipedia.org/wiki/X))\n\n- Milletimiz *zaferle* çıktı [2, 3].';  // biçim temizlenmeli
+  if (/DİLİNİ VE ÜSLUBUNU incelemek/.test(input)) return M.style || { ozet: 'Deneme üslubu: sahiplenen, coşkulu ve öğretici bir anlatım.', hitap: ['Yüce Türk Milleti', 'atalarımız'], kavram: ['ülkü', 'töre'], cumle: 'Uzun ve vurgulu cümleler.' };
   // Sistem kontrolünün küçük denemeleri (hızlı/güçlü model JSON’u ve arama)
   if (/Yalnızca şu JSON nesnesini döndür/.test(input)) return { tamam: true };
   if (/Web’de arayarak tek cümleyle yanıtla/.test(input)) return 'Türkiye’nin başkenti Ankara’dır.';
@@ -71,9 +72,9 @@ function answer(input, M) {
   if (/SLAYTLARINI hazırla/.test(input)) {
     let from = 0, to = 99, m;
     if ((m = /SADECE ilk (\d+) slaytı/.exec(input))) to = +m[1]; else if ((m = /SADECE (\d+)\. slayttan (\d+)\. slayda/.exec(input))) { from = +m[1] - 1; to = +m[2]; }
-    return { om: pk.om, nt: pk.nt, plan: pk.slides.map((s) => ({ t: s.t, odak: 'odak' })), slides: clone(pk.slides).slice(from, to).map((x) => ({ ...x, b: x.b.map((y, i) => (i ? y : 'Metne göre ' + y)) })) };  // sahte yapay zekâ kuralı çiğner; uygulama temizlemeli
+    return { us: 'Bu konunun sesi: coşkulu ve sahiplenen.', om: pk.om, nt: pk.nt, plan: pk.slides.map((s) => ({ t: s.t, odak: 'odak' })), slides: clone(pk.slides).slice(from, to).map((x) => ({ ...x, b: x.b.map((y, i) => (i ? y : 'Metne göre ' + y)) })) };  // sahte yapay zekâ kuralı çiğner; uygulama temizlemeli
   }
-  if (/QUIZ VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, closing: pk.closing });
+  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, closing: pk.closing });
   if (/otomatik denetim sorunlar buldu/.test(input)) {
     const items = JSON.parse(/ÖĞELER \(JSON[^\n]*\n(.*)\n/.exec(input)[1]), out = {};
     Object.keys(items).forEach((k) => { const m = /^([sq])(\d+)$/.exec(k); out[k] = m ? clone((m[1] === 's' ? pk.slides : pk.quiz)[+m[2]]) : clone(pk[k]); });

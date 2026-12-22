@@ -36,7 +36,7 @@ async function startWorld(opts) {
   const crypt = { isAvailable: () => true, encrypt: (s) => Buffer.from('ENC1' + s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString().slice(4) };
   w.hf = { hang: null }; const { ORT, server } = require('../fakeonnx'), hf = server(w.hf); process.env.SEMINER_ORT = ORT;
   // YouTube Data API: w.yt(url, init) → Response (senaryo P)
-  const fetchImpl = (u, o) => (w.yt && String(u).startsWith('https://www.googleapis.com/')) ? w.yt(String(u), o) : String(u).startsWith('https://huggingface.co/') ? hf(u, o) : fetch(String(u).replace('https://www.youtube.com', mock.url), o);
+  const fetchImpl = (u, o) => String(u).startsWith('https://tr.wikipedia.org/') ? (w.wiki ? w.wiki(String(u), o) : Promise.resolve(new Response('{"batchcomplete":true}'))) : (w.yt && String(u).startsWith('https://www.googleapis.com/')) ? w.yt(String(u), o) : String(u).startsWith('https://huggingface.co/') ? hf(u, o) : fetch(String(u).replace('https://www.youtube.com', mock.url), o);
   const core = createCore({ dataDir, seedDir: path.join(ROOT, 'seed'), fetchImpl, secretCrypto: crypt, retryDelays: [5, 5], version: 'test' });
   core.applySeed();
   core.settings.patch({ baseUrl: { openai: mock.url, gemini: mock.url } });

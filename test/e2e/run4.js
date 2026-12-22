@@ -30,7 +30,8 @@ module.exports = async function (T) {
       await p.click('#sgo');
       await p.waitForSelector('#ssv', { timeout: 90000 });
       const calls = w.log.slice(n0);
-      ok('I iki yapay zekâ çağrısı: takvim (güçlü model) ve haftalık öneri (orta model), JSON kipinde', calls.length === 2 && /ilk sayfalarının metni/.test(calls[0].input) && /haftalık seminer yapılan/.test(calls[1].input) && calls[0].model === 'gpt-6.3-astra' && calls[1].model === 'gpt-6.2-sol' && calls.every((c) => c.json && !c.tools), calls.map((c) => [c.model, c.json, c.head]));
+      ok('I üç yapay zekâ çağrısı: takvim, haftalık öneri ve PDF’in üslubu, JSON kipinde', calls.length === 3 && /DİLİNİ VE ÜSLUBUNU incelemek/.test(calls[2].input) && (calls[2].input.match(/^### /gm) || []).length === 8 && /ilk sayfalarının metni/.test(calls[0].input) && /haftalık seminer yapılan/.test(calls[1].input) && calls[0].model === 'gpt-6.3-astra' && calls[1].model === 'gpt-6.2-sol' && calls.every((c) => c.json && !c.tools), calls.map((c) => [c.model, c.json, c.head]));
+      ok('I PDF’in üslubu ekranda gösterilir, düzeltme alanı yok', /Deneme üslubu: sahiplenen/.test(await txt(p, '#us')) && !(await p.$('#us textarea, #us input')), await txt(p, '#us'));
       ok('I takvim ekranı: dönem adı yapay zekâdan geldi', (await p.inputValue('#tt')) === '2027-2028 Güz Dönemi', await p.inputValue('#tt'));
       const wk = await p.evaluate(() => ({ sec: document.querySelectorAll('[data-wk]').length, rows: document.querySelectorAll('.wkc').length, rec: document.querySelectorAll('.srd:checked').length }));
       const nonExtra = T.fake.calendar.weeks.filter((x) => !x.extra).length;
@@ -41,6 +42,7 @@ module.exports = async function (T) {
       const trow = w.core.store.list('terms').find((x) => x.data.title === '2027-2028 Güz Dönemi');
       const doc = trow && trow.data; tid = trow && trow.id;
       ok('I dönem belgesi kaydedildi (terms)', !!doc && names('terms').length === base.terms + 1, names('terms'));
+      ok('I üslup notu dönemle birlikte saklandı', !!doc && /Yüce Türk Milleti/.test(doc.us) && /Kavramlar: ülkü, töre/.test(doc.us), doc && doc.us);
       const topics = doc ? Object.entries(doc.topics) : [];
       let parts = 0, missing = 0, badLen = 0;
       topics.forEach(([sg, t]) => t.p.forEach((q, k) => { parts++; const d = w.core.store.get('texts/' + tid + '~' + sg + '~' + k); if (!d.exists) missing++; else if (d.data.x.length !== q.c) badLen++; }));
@@ -64,6 +66,8 @@ module.exports = async function (T) {
       const pk = names('packages').filter((n) => n.startsWith(tid + '~'));
       firstId = pk[0];
       ok('I yeni dönemin paketi hazırlandı ve yalnızca o paket yazıldı', pk.length === 1 && firstId === rowId && names('packages').length === base.pk + 1, names('packages').filter((n) => n.startsWith(tid)));
+      { const q = w.log.slice(n2).map((c) => c.input);
+        ok('I üslup slayt ve soru istemine girdi: dönemin notu + konunun kendi üslubu', /BU PDF’İN ÜSLUP NOTU[^]*Deneme üslubu/.test(q[0]) && /us alanına/.test(q[0]) && /BU KONUNUN ÜSLUBU[^]*coşkulu ve sahiplenen/.test(q[1]) && !/TARAFSIZ DİL/.test(q[0])); }
       ok('I paket için üç çağrı (slayt, quiz, kaynak denetimi)', w.log.length - n2 === 3 && w.log.slice(n2).every((c) => c.model === 'gpt-6.3-astra' && c.json), w.log.slice(n2).map((c) => c.head));
       const pdoc = w.core.store.get('packages/' + firstId).data;
       ok('I paket yapısı sağlam: video durağı, 4 quiz, kapanış', pdoc.slides.filter((s) => s.k === 'video').length === 1 && pdoc.slides.filter((s) => s.k === 'quiz').length === 4 && pdoc.slides[pdoc.slides.length - 1].k === 'end', pdoc.slides.map((s) => s.k || 'c').join(','));
@@ -89,7 +93,7 @@ module.exports = async function (T) {
     await p.goto(w.url); await p.waitForSelector('.wkc', { timeout: 15000 });
     ok('J paketler, durumlar, dönemler ve metinler aynen duruyor', names('packages').length === before.pk && names('status').length === before.st && JSON.stringify(names('terms')) === JSON.stringify(before.terms) && names('texts').length === before.texts, [names('packages').length, before.pk]);
     ok('J tohum yeniden uygulandı ama elle hazırlanan paket ezilmedi', raw('packages/soy') === before.soy);
-    ok('J anahtar ve sağlayıcı kalıcı', /OpenAI · anahtar kayıtlı/.test(await txt(p, '#hx-who')) && !(await p.evaluate(() => !!document.querySelector('#hx-dlg[open]'))), await txt(p, '#hx-who'));
+    ok('J anahtar ve sağlayıcı kalıcı', /OpenAI · anahtar kayıtlı/.test(await p.getAttribute('#hx-bar', 'data-ai')) && !(await p.evaluate(() => !!document.querySelector('#hx-dlg[open]'))), await p.getAttribute('#hx-bar', 'data-ai'));
     if (tid && firstId) {
       ok('J seçili dönem hatırlandı (yeni dönem açık)', (await p.inputValue('#term')) === tid, await p.inputValue('#term'));
       ok('J yeni dönemde hazırlanan paket “Aç ve incele”', /Aç ve incele/.test(await txt(p, '[data-row="' + firstId + '"] button')), await txt(p, '[data-row="' + firstId + '"] button'));

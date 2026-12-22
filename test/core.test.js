@@ -243,3 +243,25 @@ test('Görünüm ayarı ve kurum logosu: doğrulanır, kalıcıdır; bozuk kayı
   assert.equal((await c.rpc('logoGet', [])).value, png, 'hatalı deneme eskisini bozmaz');
   assert.equal((await c.rpc('logoClear', [])).value, ''); assert.equal((await c.rpc('logoGet', [])).value, '');
 });
+
+test('İnternet bilgisi: anahtar sözcükler, sonuç yoksa genişletme, konuyla tamamlama, hata ve zaman aşımında boş liste', async () => {
+  const { webFacts, words } = require('../core/web-facts');
+  assert.deepEqual(words('Kurtuluş Savaşı’nın ne zaman başladığını anlatır mısın?'), ['kurtuluş', 'savaşı', 'başladığını']);
+  const seen = [], page = (t, x) => ({ index: 1, title: t, extract: x || (t + ' hakkında yeterince uzun bir giriş cümlesi burada durur.') });
+  const f = (map) => async (u) => { const q = new URL(u).searchParams, k = q.get('gsrsearch') || 'T:' + q.get('titles'); seen.push(k); return new Response(JSON.stringify(map(k) ? { query: { pages: map(k) } } : {})); };
+  let r = await webFacts('Oğuz boyları kaç tane?', 'Türk Soyu', f((k) => k.includes(' OR ') ? [page('Oğuzlar')] : k === 'türk soyu' ? [page('Türkler')] : k.startsWith('T:') ? [page(k.slice(2), 'kısa')] : null));
+  assert.deepEqual(seen.slice(0, 3), ['oğuz boyları', 'oğuz OR boyları', 'türk soyu']); assert.deepEqual(r.map((x) => x.title), ['Oğuzlar', 'Türkler']);
+  assert.deepEqual(await webFacts('nedir?', '', f(() => null)), []);
+  assert.deepEqual(await webFacts('Kızılelma', 'x', async () => { throw new Error('ağ yok'); }), []);
+  assert.deepEqual(await webFacts('Kızılelma', 'x', (u, o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('iptal')))), 40), []);
+  r = await webFacts('Kızılelma', '', f((k) => [page('Kızılelma', 'a'.repeat(99) + ' ' + 'kızılelma bilgisi '.repeat(400))])); assert.ok(r[0].text.length < 3500);
+});
+
+test('Hazır konular: “quiz” ve “hocanıza sorun” geçmez, anlatım uzunluğu ve soru başlıkları tutarlı', () => {
+  for (const f of fs.readdirSync(path.join(SEED, 'packages'))) {
+    const p = JSON.parse(fs.readFileSync(path.join(SEED, 'packages', f), 'utf8'));
+    assert.ok(!/quiz(?!")/i.test(JSON.stringify(p.slides.map(({ k, ...x }) => x))), f);
+    assert.deepEqual(p.slides.filter((s) => s.k === 'quiz').map((s) => s.t), ['Soru 1', 'Soru 2', 'Soru 3', 'Soru 4'], f);
+    for (const s of p.slides) assert.ok(!/hocamıza danış|hocanıza|hocamızla/.test(s.n + s.b), f + ' ' + s.t);
+  }
+});
