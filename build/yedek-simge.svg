@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Seminer Asistanı simgesi: açık kitaptan yükselen ocak ateşi ve hilal">
+  <!-- Özgün çizim: ocak ateşi + hilal + açık kitap. Resmî bir amblem değildir. -->
+  <defs>
+    <linearGradient id="z" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cf1826"/><stop offset="1" stop-color="#8d0c16"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdf7a"/><stop offset="1" stop-color="#f5a21c"/></linearGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#z)"/>
+  <!-- ateş -->
+  <path fill="url(#a)" d="M548 132C560 232 640 282 690 362C726 420 738 476 728 530C712 622 622 690 512 690C402 690 312 622 296 530C284 456 318 398 366 346C372 392 392 418 420 430C404 316 456 206 548 132Z"/>
+  <!-- hilal: ateşin içinde -->
+  <path fill="#a5101b" d="M573 433A112 112 0 1 0 618 577A90 90 0 1 1 573 433Z"/>
+  <!-- kitap -->
+  <path fill="#fff" d="M512 762C430 700 316 684 180 700V842C316 826 430 842 512 900C594 842 708 826 844 842V700C708 684 594 700 512 762Z"/>
+  <path fill="none" stroke="#a5101b" stroke-width="18" d="M512 762V900"/>
+</svg>

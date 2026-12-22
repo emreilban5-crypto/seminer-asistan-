@@ -1,0 +1,111 @@
+# Seminer Asistanı (masaüstü sürümü)
+
+Haftalık seminer konularını (dönem takvimi PDF’inden) yapay zekâ ile hikâye gibi anlatan, uygun videoyu bulup izleten, quiz yapan ve sesli soruları yanıtlayan Windows / macOS uygulaması.
+Uygulama kendi yapay zekâ katmanını taşır; Claude hesabına ya da başka bir ürüne bağlı değildir. Her kurum kendi OpenAI ya da Google Gemini API anahtarını girer; kullanım ücreti doğrudan sağlayıcıya ödenir.
+
+## Kullanıcı için kurulum
+
+1. **Windows:** `Seminer-Asistani-<sürüm>-win-x64.exe` dosyasını çalıştırın. Program imzasızsa Windows “bilgisayarınızı korudu” uyarısı verir: *Ek bilgi → Yine de çalıştır*.
+   **macOS:** `.dmg` dosyasını açıp uygulamayı Uygulamalar klasörüne sürükleyin. İmzasız ya da noter onaysızsa ilk açılışta uygulamaya sağ tıklayıp *Aç* deyin; olmazsa Terminal’de `xattr -dr com.apple.quarantine "/Applications/Seminer Asistanı.app"` çalıştırın.
+2. İlk açılışta **Ayarlar** penceresi kendiliğinden açılır. Sağlayıcıyı seçin (OpenAI ya da Google Gemini), API anahtarını yapıştırıp *Kaydet*’e basın, ardından *Bağlantıyı dene*’ye basın.
+3. Ana ekranda dönemi ve haftayı seçin. Her haftanın iki konusundan biri “Önerilen” olarak işaretlidir; konuyu açıp paketi (anlatım, quiz, video) PDF metniyle karşılaştırarak onaylayın, sonra seminere başlayın.
+4. Yeni dönem PDF’i geldiğinde ana ekrandaki dönem ekleme sihirbazından yükleyin. Yeni dönem sıfırdan başlar; önceki dönemler silinmez.
+
+**Model adları:** Varsayılan model adları sağlayıcı belgelerinden alınmıştır ve zamanla değişir. *Bağlantıyı dene* hesabınızda bulunmayan bir ad görürse *Ayarlar → Gelişmiş: model adları* bölümünden düzeltin.
+
+**Renkler ve logo:** Üst şeritteki *Renkler ve logo* düğmesi sekiz hazır renk düzeni (Ülkü Ocakları, Al Bayrak, Kızılelma, Ötüken, Köz, Turkuaz, Bozkır, Lacivert), iki renkle kendi düzeninizi kurma, açık/koyu görünüm, kurum adı ve kurum logosu seçeneklerini sunar. Seçim hemen uygulanır ve bu bilgisayarda saklanır. Yazıların okunaklı kalması için çok açık ya da çok koyu renklerin tonu kendiliğinden ayarlanır. Program Ülkü Ocakları amblemiyle gelir; başka bir logo seçilirse üst şeritte ve (Windows’ta, işaretliyse) masaüstü, Başlat menüsü ve pencere simgesinde o kullanılır.
+
+**Sorular seminerin sonunda:** “Soru sor” yalnızca kapanış ekranında görünür.
+
+**Mikrofon:** Sesli soru için işletim sistemi mikrofon iznini ister (macOS: Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon). Konuşurken ekranda “dinleniyor” göstergesi görünür. Konuşma bitince kısa ses kaydı seçili yapay zekâ sağlayıcısına yazıya çevrilmek üzere gönderilir.
+
+**Ses:** Varsayılan ses cihazın kendi sesidir (ücretsiz, çevrimdışı çalışır, robotik duyulabilir). Daha doğal bir ses için *Ayarlar → Bulut sesi*’nde Google (Gemini) anahtarı girin, bir ses seçin ve *Sesi dene* ile dinleyin; sonra seminer onay ekranındaki *Ses* listesinden “Bulut sesi”ni seçin. Bulut sesi için anlatım metni Google’a gönderilir ve kullanım ücretlendirilebilir. Metin yapay zekâsı olarak OpenAI seçiliyse bile ses için ayrı bir Google anahtarı kullanılabilir. OpenAI’ın eski konuşma uç noktaları 6 Ocak 2027’de kapanacağı için bulut sesi yalnızca Gemini ile sunulur.
+
+**Seminere hazırla:** Bulut sesi kullanıyorsanız seminerin onay ekranındaki *Sesleri önceden hazırla* bölümü, o seminerin tüm anlatım, quiz sorusu ve açıklama seslerini baştan üretip bu bilgisayara kaydeder (seminer başına yaklaşık 30 MB; ilk üretim birkaç dakika sürer ve Google kullanım ücreti doğurur). Hazırlanan seminer sırasında ses beklenmez, internet kopsa ya da anahtar silinse de aynı sesle çalar ve aynı ses için ikinci kez ücret çıkmaz. Hazırlık durdurulup sürdürülebilir; sağlayıcının istek sınırına takılırsa kendiliğinden bekleyip devam eder, başka bir hatada nedenini ve ne yapılacağını yazarak durur. Ayarlardaki ses ya da konuşma modeli değişirse hazır sesler o ayara ait olmadığı için seminer yeniden “hazır değil” görünür (eski dosyalar silinmez). Yer açmak için seminerin kendi ekranındaki *Bu seminerin seslerini sil* ya da *Ayarlar → Hazırlanan sesler* kullanılır; önbellek en çok 3 GB tutar, dolunca en eski dosyalar silinir.
+
+**Bilgisayarda çalışan ücretsiz ses:** Ayarlar → Yapay zekâ sesi → “Bu bilgisayarda çalışan ses” → indir (Supertonic 3, yaklaşık 400 MB, bir kez). Anahtar, internet ve günlük sınır gerekmez. Kod MIT, model OpenRAIL-M lisanslıdır; model uygulamayla dağıtılmaz, kullanıcı kendi bilgisayarına indirir. Modelin geliştiricisi projeyi Eylül 2026’da arşivledi. GitHub Actions gerçek modeli indirip Türkçe cümle üreterek dener (`GERCEK SES` satırları).
+
+**Ücretsiz video araması:** Ücretsiz Gemini anahtarında web araması kapalıdır. Ayarlar’a ücretsiz bir YouTube Data API v3 anahtarı girilirse videolar doğrudan YouTube’da aranır (günde 100 arama).
+
+**Sistem kontrolü:** Üst şeritteki *Sistem kontrolü* (ya da *Ayarlar → Sorun mu var?*) uygulamanın çalışması için gereken her şeyi tek tek dener: anahtarlar, internet, metin ve ses tanıma modelleri, web araması, bulut sesi, YouTube, kayıt klasörü ve boş alan, cihazdaki Türkçe ses, mikrofon ve hoparlör. Sonuç sade Türkçe ile listelenir; bir sorun varsa yanında ne yapılacağı yazar. *Mikrofonu dene* ve *Hoparlörü dene* düğmeleri aygıtları sınar. *Raporu kopyala* anahtar içermeyen bir metin verir (destek istemek için paylaşılabilir). Kontrol sağlayıcıya birkaç küçük istek gönderir (toplam birkaç kuruş); anahtar yoksa hiçbir istek göndermez.
+
+**YouTube hatası 153:** Video “Hata 153” ya da “oynatılamıyor” derse *Ayarlar → Gelişmiş: YouTube videosu açılmıyorsa* bölümüne kurumunuzun `https://` ile başlayan bir adresini yazın (Referer). Bu ayar bu sürümde gerçek YouTube’a karşı denenmemiştir.
+
+## Veri ve gizlilik
+
+- Kayıtlar yalnızca bu bilgisayarda tutulur: Windows’ta `%APPDATA%\SeminerAsistani`, macOS’ta `~/Library/Application Support/SeminerAsistani`. İçinde `kayit/` (paketler, onaylar, dönemler), `ses/` (önceden hazırlanan ve çalınan bulut sesi dosyaları), `ayarlar.json`, `anahtarlar.json`, varsa `kurum-logo.png` ile `kurum-simge-….ico` ve `gunluk.txt` bulunur. Kayıt klasörünü başka yere almak için `SEMINER_DATA_DIR` ortam değişkeni kullanılır.
+- API anahtarı işletim sisteminin şifreleme hizmetiyle (Windows DPAPI, macOS Anahtarlık; Electron `safeStorage`) şifreli saklanır, sayfaya hiç gelmez, ekrana geri yazılmaz ve günlüğe girmez. Şifreleme kullanılamıyorsa Ayarlar bunu uyarı olarak gösterir.
+- Sağlayıcıya giden veriler: konu metinleri ve PDF’ten alınan ilgili bölümler, quiz ve sorular, sesli soru kaydı, bulut sesi seçiliyse anlatım metni. OpenAI isteklerinde `store:false` gönderilir. Seçilen PDF’in kendisi diske yazılmaz; yalnızca okunan metin parçaları saklanır.
+- Videolar YouTube’un gömülü oynatıcısıyla (`youtube-nocookie.com`) izlenir; bu sırada YouTube ile bağlantı kurulur.
+
+## Geliştirici için
+
+Gereksinim: Node.js 22.12 ya da üstü. Python 3 yalnızca `npm run renderer` için gerekir.
+
+```
+npm install          # electron ve electron-builder’ı kurar (bu sürümde package-lock.json yoktur; ilk kurulumdan sonra üretileni ekleyin)
+npm start            # uygulamayı geliştirme kipinde açar
+npm test             # birim testleri: yapay zekâ bağdaştırıcıları, çekirdek, Electron kabuğu (sahte Electron ile), ses önbelleği ve sistem kontrolü
+npm run dist:win     # Windows kurulum programı (Windows’ta çalıştırın)
+npm run dist:mac     # macOS disk görüntüsü (macOS’ta çalıştırın; Intel + Apple Silicon)
+```
+
+Kurulum programlarını kendi bilgisayarınızda üretmek zorunda değilsiniz: `.github/workflows/build.yml` GitHub Actions’ta önce birim testlerini Linux’ta çalıştırır, geçerse hem Windows hem macOS için kurulum programını üretir (Actions → *Run workflow* ya da `v0.1.0` gibi bir etiket). Birim testleri Windows ve macOS’ta henüz denenmedi; orada başarısız olurlarsa üretim yine de sürer. Çıktılar iş akışının “Artifacts” bölümünde görünür. Kilit dosyasını eklediyseniz iş akışındaki `npm install` satırını `npm ci` yapın.
+
+GitHub’a tarayıcıdan yüklerken dikkat: depo **Özel (Private)** olmalı (içinde dönem PDF’inden üretilmiş içerik var). Tarayıcıdan tek seferde en çok 100 dosya (her biri en çok 25 MiB) yüklenir; bu klasörde 97 dosya var. `.github` klasörü gizlidir (macOS Finder’da Cmd+Shift+. ile görünür) ve sürükle-bırakta atlanabilir. Yükledikten sonra depoda `.github/workflows/build.yml` dosyasının olduğunu kontrol edin; yoksa *Add file → Create new file* ile dosya adına `.github/workflows/build.yml` yazıp içeriği yapıştırın.
+
+**Uçtan uca testler** (gerçek Chromium + gerçek çekirdek + sahte sağlayıcı sunucusu; gerçek API çağrısı yapmaz):
+
+```
+npm install --no-save playwright      # bir kez
+node test/e2e/run.js                  # A–O senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla)
+node test/e2e/run.js A,B,N            # seçilen senaryolar
+SEMINER_TEST_PDF=/yol/takvim.pdf node test/e2e/run.js   # I senaryosu (yeni dönem sihirbazı) gerçek bir dönem PDF’i ister; verilmezse atlanır
+```
+
+Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-diag.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz. `tools/make-seed.js` pilot sürümün hazır paketlerini tohum klasörüne kopyalar (kaynak klasör komut satırında verilir).
+
+## Dağıtmadan önce yapılacaklar
+
+- **Kimlik:** `package.json` içinde `build.appId` (`tr.seminer.asistani`), `author` ve `license` kendi bilgilerinizle değişmeli.
+- **Simge:** `build/icon.png` (1024×1024) masaüstü, görev çubuğu ve kurulum simgesidir; `renderer/simge.png` program içinde görünen hâlidir. İkisi de proje sahibinin verdiği Ülkü Ocakları amblemidir; amblem kurumuna aittir, programı dağıtmadan önce kullanım izni alınmalıdır. Başka kurumlara dağıtırken bu iki dosyayı değiştirin (`build/yedek-simge.svg` kuruma bağlı olmayan özgün bir simgedir). Windows eski simgeyi bir süre önbellekte tutabilir; bilgisayarı yeniden başlatınca yenilenir.
+- **İmzalama:** Kurulum programları imzasız üretilir. Windows’ta SmartScreen, macOS’ta Gatekeeper uyarı verir. Yaygın dağıtım için Windows kod imzalama sertifikası ve Apple Developer hesabı (imzalama + noter onayı) gerekir; iş akışındaki yorum satırları hangi gizli değerlerin tanımlanacağını gösterir. Apple Silicon (arm64) üzerinde imzasız uygulama açılmayabilir; en azından geçici imza gerekir.
+- **Yerleşik içerik:** Bu sürümde 2026–2027 güz dönemi yerleşik gelir (`seed/packages` içindeki hazır paketler, `renderer/seminer-pdf.json` ve sayfadaki takvim). Bu içerik dönem PDF’inden türetilmiştir. Başka kurumlara dağıtacaksanız bunun kullanım iznini ve istenip istenmediğini gözden geçirin; içeriksiz (boş) bir sürüm bu sürümde ayrı bir seçenek olarak hazır değildir.
+- **Güncelleme:** Otomatik güncelleme yoktur; yeni sürümü kurulum programıyla yeniden dağıtın. Kayıtlar kurulumdan bağımsız klasörde durduğu için üzerine kurulumda korunur ve kaldırırken silinmez.
+
+## Mimari ve güvenlik özeti
+
+- `core/` saf Node katmanıdır (Electron’a bağlı değil): dosya tabanlı kayıt, ayarlar, şifreli anahtar kasası, OpenAI ve Gemini bağdaştırıcıları, video doğrulama, yerel sunucu. Hem Electron ana süreci hem testler aynı kodu kullanır.
+- `electron/` ana süreç, ön yükleme betiği ve güvenlik sertleştirmesidir. Pencere `contextIsolation`, `sandbox` ve `nodeIntegration:false` ile açılır; sayfa yalnızca `window.host` üzerinden (rpc, kayıt değişikliği, dış bağlantı) konuşur ve API anahtarını hiç görmez.
+- Sayfa `http://127.0.0.1:47821/` adresinden sıkı bir CSP ile sunulur (satır içi betik, `eval` ve dış ağ kapalı; yalnızca YouTube çerçevelenebilir). Başka Host başlıkları (DNS yeniden bağlama) 421, GET/HEAD dışındaki yöntemler 405 ile reddedilir.
+- Dış bağlantılar yalnızca `https://` ve genel adreslere açılır; mikrofon izni yalnızca bu uygulamanın kendi adresine ve yalnızca ses için verilir.
+- Tek kopya kilidi vardır; ikinci kez açılırsa mevcut pencere öne gelir.
+
+## Bilinen sınırlar ve denenmemiş olanlar
+
+Bu sürüm geliştirme ortamında yalnızca **sahte sağlayıcı sunucularıyla** sınanmıştır. Aşağıdakiler gerçek ortamda ilk kullanımda doğrulanmalıdır:
+
+- Gerçek OpenAI ve Gemini çağrıları (model adları, JSON kipi, web araması aracı, ses tanıma), gerçek Gemini konuşma sentezi (belgelerdeki istek biçimi sahte sunucuyla sınandı; yedek yol da vardır).
+- Gerçek Electron penceresi: ana süreç ve ön yükleme betiği yalnızca sahte Electron nesneleriyle sınandı; gerçek Windows/macOS üzerinde açılış, menü, mikrofon izni ve yazı tipleri elle denenmeli.
+- Kurulum programları ve GitHub Actions üretimi, imzalama/noter onayı.
+- Seçilen logonun Windows kısayoluna uygulanması (sahte kısayol nesneleriyle sınandı).
+- YouTube gömme (Hata 153) Electron içinde ve Referer ayarı gerçek YouTube’a karşı denenmedi.
+- Gerçek mikrofon ve gürültülü odada konuşma sonu algılama (sabit eşik: 0,015). Sistem kontrolündeki mikrofon denemesi de aynı eşiği kullanır; gerçek mikrofonlarda ayarlanmadı.
+- *Seminere hazırla* ve *Sistem kontrolü* yalnızca sahte sunucularla sınandı: gerçek Gemini sesinin süresi, dosya boyutu (24 kHz WAV, dakikada yaklaşık 2,9 MB) ve ücreti ile hız sınırına ne sıklıkla takılacağı gerçek kullanımda görülmelidir.
+- Sabit kapı (47821) doluysa uygulama rastgele bir kapıya geçer; bu durumda tarayıcı tercihleri (ses, hız, seçili dönem) kaybolabilir. Kayıtlar etkilenmez.
+- Sayfanın “Literata” yazı tipi gömülü değildir; yoksa Georgia kullanılır.
+- Cihaz sesi (`speechSynthesis`) Windows/macOS’ta kurulu Türkçe sese bağlıdır; Electron’da Edge’in “doğal” sesleri bulunmaz. Bu yüzden bulut sesi önerilir.
+
+## Dizin yapısı
+
+```
+core/       çekirdek (kayıt, ayarlar, anahtarlar, yapay zekâ, video, yerel sunucu)
+electron/   ana süreç, ön yükleme, güvenlik yardımcıları
+renderer/   sayfa (üretilmiş) + köprü, ayar ve renk ekranları, simge (elle)
+pilot/      sayfanın üretim girdisi
+seed/       yerleşik dönemin hazır paketleri
+tools/      sayfa ve tohum üreticileri
+test/       birim testleri, sahte sağlayıcı, uçtan uca senaryolar
+build/      simge ve macOS yetkileri
+.github/    kurulum programı iş akışı
+```

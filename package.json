@@ -1,0 +1,71 @@
+{
+  "name": "seminer-asistani",
+  "productName": "Seminer Asistanı",
+  "version": "0.3.0",
+  "description": "Haftalık seminerleri yapay zekâ ile anlatan, video izleten ve quiz yapan masaüstü uygulaması",
+  "author": "Seminer Asistanı",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "electron/main.js",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/ai.test.js test/core.test.js test/electron.test.js test/prep.test.js test/local-tts.test.js",
+    "test:e2e": "node test/e2e/run.js",
+    "renderer": "python3 tools/make-renderer.py",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "dependencies": {
+    "onnxruntime-node": "^1.22.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "tr.seminer.asistani",
+    "productName": "Seminer Asistanı",
+    "artifactName": "Seminer-Asistani-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "electron/**/*",
+      "core/**/*",
+      "renderer/**/*",
+      "seed/**/*",
+      "package.json",
+      "!**/.DS_Store",
+      "!**/node_modules/onnxruntime-node/bin/napi-v*/linux/**"
+    ],
+    "npmRebuild": false,
+    "asarUnpack": ["**/node_modules/onnxruntime-node/**"],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Seminer Asistanı",
+      "language": "1055",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.education",
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Seminer sırasında sorularınızı sesli sorabilmeniz için mikrofon kullanılır."
+      }
+    },
+    "dmg": { "title": "Seminer Asistanı ${version}" }
+  }
+}

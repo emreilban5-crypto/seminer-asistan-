@@ -1,0 +1,245 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const { createMock, send } = require('./mockprov');
+const { createCore } = require('../core');
+const { createStore } = require('../core/store');
+const { checkVideos, videoId } = require('../core/video');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'seminer-'));
+const SEED = path.join(__dirname, '..', 'seed');
+
+test('Kayıt: set/get/update/list, özel karakterli kimlikler, hatalar', () => {
+  const s = createStore({ dir: tmp() });
+  assert.deepEqual(s.get('packages/x'), { exists: false });
+  s.set('texts/guz~soy-turk~0', { x: 'ğüşiöçİ metni' });
+  assert.deepEqual(s.get('texts/guz~soy-turk~0'), { exists: true, data: { x: 'ğüşiöçİ metni' } });
+  s.set('status/a:b', { n: 1 });
+  assert.equal(s.list('status')[0].id, 'a:b');
+  s.update('status/a:b', { m: 2 });
+  assert.deepEqual(s.get('status/a:b').data, { n: 1, m: 2 });
+  assert.throws(() => s.update('status/yok', { a: 1 }), (e) => e.code === 'invalid_argument');
+  for (const bad of ['a', 'a/b/c', '../x/y', 'a/..', 'a b/c', 'a/' + 'x'.repeat(201), 'a/b\\c']) assert.throws(() => s.get(bad), (e) => e.code === 'invalid_argument', bad);
+  assert.throws(() => s.set('a/b', [1]), (e) => e.code === 'invalid_argument');
+  assert.deepEqual(s.list('hic-yok'), []);
+  assert.throws(() => s.list('hiç-yok'), (e) => e.code === 'invalid_argument');
+  const seen = []; const off = s.onChange((c) => seen.push(c));
+  s.set('terms/t1', { a: 1 }); s.update('terms/t1', { b: 1 }); off(); s.set('terms/t2', {});
+  assert.deepEqual(seen, ['terms', 'terms']);
+});
+
+test('Kayıt: bozuk dosya data_loss verir, liste atlamaz', () => {
+  const dir = tmp(); const s = createStore({ dir });
+  s.set('a/ok', { v: 1 });
+  fs.writeFileSync(path.join(dir, 'a', 'bad.json'), '{kırık');
+  assert.throws(() => s.get('a/bad'), (e) => e.code === 'data_loss');
+  assert.throws(() => s.list('a'), (e) => e.code === 'data_loss');
+});
+
+test('Ayarlar: varsayılanlar, doğrulama, kalıcılık', () => {
+  const dir = tmp();
+  let c = createCore({ dataDir: dir, seedDir: null });
+  const g = c.api.settingsGet();
+  assert.equal(g.settings.provider, 'openai'); assert.deepEqual(g.hasKey, { openai: false, gemini: false, youtube: false });
+  assert.equal(g.settings.models.openai.complex, 'gpt-6.3-astra'); assert.equal(g.settings.stt.gemini, 'gemini-3.5-transcribe');
+  c.api.settingsSet({ provider: 'gemini', models: { gemini: { default: 'gemini-x' } } });
+  c = createCore({ dataDir: dir, seedDir: null });
+  const g2 = c.api.settingsGet().settings;
+  assert.equal(g2.provider, 'gemini'); assert.equal(g2.models.gemini.default, 'gemini-x'); assert.equal(g2.models.gemini.quick, 'gemini-3.5-flash-lite');
+  assert.throws(() => c.api.settingsSet({ provider: 'x' }), (e) => e.code === 'invalid_argument');
+  assert.throws(() => c.api.settingsSet({ models: { openai: { quick: 'kötü model!' } } }), (e) => e.code === 'invalid_argument');
+  assert.throws(() => c.api.settingsSet({ baseUrl: { openai: 'ftp://x' } }), (e) => e.code === 'invalid_argument');
+  assert.throws(() => c.api.settingsSet({ timeoutMs: 5 }), (e) => e.code === 'invalid_argument');
+  assert.equal(c.api.settingsGet().settings.provider, 'gemini');
+});
+
+test('Anahtar: şifreli saklanır, sızmaz, doğrulanır', async () => {
+  const dir = tmp();
+  const crypt = { isAvailable: () => true, encrypt: (s) => Buffer.from('ENC:' + s.split('').reverse().join('')).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString().slice(4).split('').reverse().join('') };
+  const c = createCore({ dataDir: dir, seedDir: null, secretCrypto: crypt });
+  c.api.keySet('openai', 'sk-gizli-anahtar-12345');
+  const raw = fs.readFileSync(path.join(dir, 'anahtarlar.json'), 'utf8');
+  assert.ok(!raw.includes('sk-gizli-anahtar-12345')); assert.ok(raw.includes('"enc":true'));
+  assert.equal(c.secrets.get('openai'), 'sk-gizli-anahtar-12345');
+  const g = c.api.settingsGet();
+  assert.equal(g.hasKey.openai, true); assert.equal(g.encrypted, true);
+  assert.ok(!JSON.stringify(g).includes('gizli'));
+  assert.throws(() => c.api.keySet('openai', 'kısa'), (e) => e.code === 'invalid_argument');
+  assert.throws(() => c.api.keySet('openai', 'boşluklu anahtar var 1234'), (e) => e.code === 'invalid_argument');
+  assert.throws(() => c.api.keySet('baska', 'sk-12345678'), (e) => e.code === 'invalid_argument');
+  c.api.keyClear('openai'); assert.equal(c.api.settingsGet().hasKey.openai, false);
+  const c2 = createCore({ dataDir: tmp(), seedDir: null });  // şifreleme yok → uyarı bayrağı
+  c2.api.keySet('gemini', 'AIza-yedek-anahtar'); assert.equal(c2.api.settingsGet().encrypted, false); assert.equal(c2.secrets.get('gemini'), 'AIza-yedek-anahtar');
+  const mode = fs.statSync(path.join(dir, 'anahtarlar.json')).mode & 0o777;
+  if (process.platform !== 'win32') assert.equal(mode, 0o600);
+});
+
+test('Tohum: ilk açılışta 29 paket + durum; ikinci açılışta değişmez; kullanıcı değişikliği korunur; güncelleme uygulanır', () => {
+  const dir = tmp();
+  let c = createCore({ dataDir: dir, seedDir: SEED, version: '1' });
+  assert.deepEqual(c.applySeed(), { added: 29, updated: 0 });
+  assert.equal(c.store.list('packages').length, 29); assert.equal(c.store.list('status').length, 29);
+  const soy = c.store.get('packages/soy').data; assert.equal(c.store.get('status/soy').data.pkgAt, soy.pkgAt);
+  assert.deepEqual(c.applySeed(), { added: 0, updated: 0 });
+  // kullanıcı bir paketi yeniden hazırlar
+  const mine = { ...soy, pkgAt: soy.pkgAt + 5 }; c.store.set('packages/soy', mine);
+  // sahte yeni tohum: soy ve milli değişir
+  const seed2 = tmp(); fs.cpSync(path.join(SEED, 'packages'), path.join(seed2, 'packages'), { recursive: true });
+  for (const id of ['soy', 'milli']) { const f = path.join(seed2, 'packages', id + '.json'); const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.pkgAt += 1000; fs.writeFileSync(f, JSON.stringify(j)); }
+  c = createCore({ dataDir: dir, seedDir: seed2, version: '2' });
+  assert.deepEqual(c.applySeed(), { added: 0, updated: 1 });
+  assert.equal(c.store.get('packages/soy').data.pkgAt, mine.pkgAt);       // kullanıcıya ait: dokunulmadı
+  const milli2 = JSON.parse(fs.readFileSync(path.join(seed2, 'packages', 'milli.json'), 'utf8'));
+  assert.equal(c.store.get('packages/milli').data.pkgAt, milli2.pkgAt);   // dokunulmamıştı: güncellendi
+  assert.equal(c.store.get('status/milli').data.pkgAt, milli2.pkgAt);
+});
+
+test('Tohum paketleri geçerli biçimde', () => {
+  for (const f of fs.readdirSync(path.join(SEED, 'packages'))) {
+    const p = JSON.parse(fs.readFileSync(path.join(SEED, 'packages', f), 'utf8'));
+    assert.ok(Array.isArray(p.slides) && p.slides.length >= 10, f); assert.ok(p.pkgAt > 1e12, f);
+    assert.ok(p.slides.some((s) => s.k === 'video') && p.slides.filter((s) => s.k === 'quiz').length >= 4, f);
+  }
+});
+
+test('RPC zarfı: bilinmeyen işlem, hata sarmalama, doğrulama', async () => {
+  const c = createCore({ dataDir: tmp(), seedDir: null });
+  assert.equal((await c.rpc('yokBoyleBirSey', [])).error.code, 'bad_request');
+  assert.equal((await c.rpc('constructor', [])).ok, false);
+  assert.equal((await c.rpc('dbSet', ['a/b', 5])).error.code, 'invalid_argument');
+  assert.equal((await c.rpc('dbSet', ['packages/x', { a: 1 }])).ok, true);
+  assert.deepEqual((await c.rpc('dbGet', ['packages/x'])).value, { exists: true, data: { a: 1 } });
+  assert.deepEqual((await c.rpc('dbList', ['packages'])).value, [{ id: 'x', data: { a: 1 } }]);
+  assert.equal((await c.rpc('aiRun', [{ input: 5 }])).error.code, 'bad_request');
+  assert.equal((await c.rpc('aiRun', [{ input: [] }])).error.code, 'bad_request');
+  assert.equal((await c.rpc('aiRun', [{ input: 'x'.repeat(600001) }])).error.code, 'bad_request');
+});
+
+test('Video denetimi: var, yok, denetlenemedi', async () => {
+  const m = createMock(); await m.listen();
+  try {
+    m.on('oembed', (req, res) => {
+      if (req.url.includes('goodgoodgo1')) return send(res, 200, { title: 'Güzel Belgesel', author_name: 'TRT Belgesel' });
+      if (req.url.includes('nofoundvid1')) return send(res, 404, 'Not Found');
+      if (req.url.includes('noembedvid1')) return send(res, 401, 'Unauthorized');
+      return send(res, 503, 'x');
+    });
+    const base = m.url;
+    const f = (u, o) => fetch(u.replace('https://www.youtube.com', base), o);
+    const r = await checkVideos(['https://youtu.be/goodgoodgo1', 'https://www.youtube.com/watch?v=nofoundvid1', 'https://www.youtube.com/watch?v=noembedvid1', 'https://www.youtube.com/watch?v=serverfail1', 'https://example.com/x', 'https://www.youtube.com/watch?v=kisa'], f);
+    assert.deepEqual(r.map((x) => x.ok), [true, false, false, null, false, false]);
+    assert.equal(r[0].title, 'Güzel Belgesel'); assert.equal(r[0].url, 'https://www.youtube.com/watch?v=goodgoodgo1');
+    const off = await checkVideos(['https://www.youtube.com/watch?v=goodgoodgo1'], () => Promise.reject(new TypeError('fetch failed')));
+    assert.equal(off[0].ok, null);
+    assert.equal(videoId('https://www.youtube.com/embed/abcdefghijk?x=1'), 'abcdefghijk');
+    assert.equal(videoId('https://www.youtube.com/watch?v=abcdefghijkl'), '');
+  } finally { await m.close(); }
+});
+
+test('Ayarlar: Referer, ses adı ve konuşma modeli doğrulanır; kalıcıdır; anahtar yanıtta yok', () => {
+  const dir = tmp();
+  let c = createCore({ dataDir: dir, seedDir: null });
+  const g = c.api.settingsGet();
+  assert.equal(g.settings.referer, ''); assert.equal(g.settings.voice.name, 'Kore'); assert.equal(g.settings.tts.gemini, 'gemini-3.8-flash-tts');
+  assert.equal(g.providers.gemini.tts.voices.length, 30); assert.equal(g.providers.gemini.tts.defaultVoice, 'Kore'); assert.equal(g.providers.openai.tts, undefined);
+  for (const bad of ['http://x.example', 'ftp://x', 'x.example', 'https://', 'https://a b', 'javascript:alert(1)', 'https://x.example/' + 'a'.repeat(151), 5, null]) {
+    assert.throws(() => c.api.settingsSet({ referer: bad }), (e) => e.code === 'invalid_argument', String(bad));
+  }
+  assert.equal(c.api.settingsSet({ referer: 'https://kurumunuz.org' }).settings.referer, 'https://kurumunuz.org');
+  assert.equal(c.api.settingsSet({ referer: 'https://kurum.org:8443/a/b' }).settings.referer, 'https://kurum.org:8443/a/b');
+  for (const bad of ['', 'Yok', 'kore', 'Kore;', 5, null]) assert.throws(() => c.api.settingsSet({ voice: { name: bad } }), (e) => e.code === 'invalid_argument', String(bad));
+  for (const bad of ['', 'bu model!', 'a'.repeat(81), 5]) assert.throws(() => c.api.settingsSet({ tts: { gemini: bad } }), (e) => e.code === 'invalid_argument', String(bad));
+  c.api.settingsSet({ voice: { name: 'Puck' }, tts: { gemini: 'gemini-x-tts' } });
+  c = createCore({ dataDir: dir, seedDir: null });
+  const s = c.api.settingsGet().settings;
+  assert.equal(s.voice.name, 'Puck'); assert.equal(s.tts.gemini, 'gemini-x-tts'); assert.equal(s.referer, 'https://kurum.org:8443/a/b');
+  c.api.settingsSet({ referer: '' });
+  assert.equal(c.api.settingsGet().settings.referer, '');
+  const k = createCore({ dataDir: dir, seedDir: null, secretCrypto: { isAvailable: () => true, encrypt: (x) => Buffer.from('E' + x).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString().slice(1) } });
+  k.api.keySet('gemini', 'AIza-test-SECRET-123456');
+  assert.ok(!JSON.stringify(k.api.settingsGet()).includes('SECRET'));
+});
+
+// ---------- yerel sunucu ----------
+const http = require('http');
+const net = require('net');
+const { createStaticServer, CSP } = require('../core/static-server');
+const getRaw = (port, opts, body) => new Promise((resolve, reject) => {
+  const r = http.request({ host: '127.0.0.1', port, ...opts }, (res) => { const ch = []; res.on('data', (x) => ch.push(x)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(ch) })); });
+  r.on('error', reject); if (body) r.write(body); r.end();
+});
+
+test('Yerel sunucu: dosya sunar, klasör dışına çıkmaz, yanlış Host ve yöntemleri reddeder', async () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, 'alt')); fs.writeFileSync(path.join(root, 'index.html'), '<p>ana</p>'); fs.writeFileSync(path.join(root, 'alt', 'a.js'), 'var a=1;');
+  const secret = path.join(path.dirname(root), 'gizli-' + path.basename(root) + '.txt'); fs.writeFileSync(secret, 'GIZLI');
+  const srv = createStaticServer({ root, extraHeaders: { 'X-Test': '1' } }); const l = await srv.listen();
+  try {
+    const r = await getRaw(l.port, { path: '/' });
+    assert.equal(r.status, 200); assert.equal(r.body.toString(), '<p>ana</p>'); assert.equal(r.headers['content-security-policy'], CSP); assert.equal(r.headers['x-test'], '1');
+    assert.equal(r.headers['x-content-type-options'], 'nosniff'); assert.equal(r.headers['cache-control'], 'no-store'); assert.match(r.headers['content-type'], /text\/html/);
+    assert.match((await getRaw(l.port, { path: '/alt/a.js?x=1#y' })).headers['content-type'], /javascript/);
+    const bad = ['/../' + path.basename(secret), '/%2e%2e/' + path.basename(secret), '/..%2f' + path.basename(secret), '//' + path.basename(secret), '/alt/../../' + path.basename(secret), '/%00', '/%E0%A4%A', '/..\\' + path.basename(secret)];
+    for (const u of bad) { const x = await getRaw(l.port, { path: u }); assert.ok([400, 403, 404].includes(x.status) && !x.body.toString().includes('GIZLI'), u + ' → ' + x.status); }
+    assert.equal((await getRaw(l.port, { path: '/yok.html' })).status, 404);
+    assert.equal((await getRaw(l.port, { path: '/alt' })).status, 404, 'klasör listelenmez');
+    for (const h of ['evil.example.com', 'evil.example.com:' + l.port, '127.0.0.1:1', '127.0.0.1', '[::1]:' + l.port]) assert.equal((await getRaw(l.port, { path: '/', headers: { Host: h } })).status, 421, h);
+    assert.equal((await getRaw(l.port, { path: '/', headers: { Host: 'localhost:' + l.port } })).status, 200);
+    const raw = await new Promise((resolve) => { const s = net.connect(l.port, '127.0.0.1', () => s.write('GET / HTTP/1.0\r\n\r\n')); let b = ''; s.on('data', (c) => { b += c; }); s.on('close', () => resolve(b)); });
+    assert.match(raw, /^HTTP\/1\.\d 421/, 'Host başlığı hiç yoksa reddedilir');
+    for (const m of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) assert.equal((await getRaw(l.port, { path: '/', method: m }, m === 'POST' ? '{}' : null)).status, 405, m);
+    const hd = await getRaw(l.port, { path: '/', method: 'HEAD' }); assert.equal(hd.status, 200); assert.equal(hd.body.length, 0); assert.equal(Number(hd.headers['content-length']), 10);
+  } finally { await srv.close(); fs.rmSync(secret, { force: true }); }
+});
+
+test('Yerel sunucu: tercih edilen kapı doluysa rastgele kapıya geçer ve bunu bildirir; ek yollar önce çalışır', async () => {
+  const root = tmp(); fs.writeFileSync(path.join(root, 'index.html'), 'x');
+  const a = createStaticServer({ root }); const la = await a.listen();
+  const b = createStaticServer({ root, extraRoutes: (req, res) => { if (req.url === '/__x') { res.writeHead(200); res.end('ek'); return true; } return false; } });
+  try {
+    assert.equal(la.preferred, true);
+    const lb = await b.listen(la.port);
+    assert.notEqual(lb.port, la.port); assert.equal(lb.preferred, false);
+    assert.equal((await getRaw(lb.port, { path: '/__x' })).body.toString(), 'ek');
+    assert.equal((await getRaw(lb.port, { path: '/__x', method: 'POST' })).body.toString(), 'ek', 'ek yol yöntemden önce ele alır');
+    assert.equal((await getRaw(lb.port, { path: '/__x', headers: { Host: 'evil.example' } })).status, 421, 'ek yollar da Host denetiminden geçer');
+  } finally { await b.close(); await a.close(); }
+  // boş bir kapı numarası bulunup tercih olarak verilirse aynen alınır
+  const probe = http.createServer(); await new Promise((r) => probe.listen(0, '127.0.0.1', r)); const fp = probe.address().port; await new Promise((r) => probe.close(r));
+  const c = createStaticServer({ root });
+  try { const lc = await c.listen(fp); assert.equal(lc.port, fp); assert.equal(lc.preferred, true); } finally { await c.close(); }
+});
+
+test('Renk düzenleri: her düzen ve rastgele seçilen renkler açık/koyu görünümde okunur (karşıtlık en az 4,5)', () => {
+  const T = require('../renderer/host-theme');
+  const P = [['ink', 'bg'], ['ink', 'sf'], ['mu', 'bg'], ['mu', 'sf'], ['ac', 'bg'], ['ac', 'sf'], ['onac', 'ac'], ['ok', 'bg'], ['ok', 'sf'], ['onok', 'ok'], ['bad', 'bg'], ['bad', 'sf'], ['onhd', 'hd']];
+  const chk = (look) => { for (const dark of [false, true]) { const t = T.tokens(look, dark); for (const k of T.KEYS) assert.match(t[k], /^#[0-9a-f]{6}$/, k); for (const [a, b] of P) assert.ok(T.contrast(t[a], t[b]) >= 4.5, JSON.stringify([look, dark, a, b, t[a], t[b]])); } };
+  assert.ok(T.THEMES.length >= 6); assert.equal(new Set(T.IDS).size, T.IDS.length);
+  for (const t of T.THEMES) chk({ theme: t.id });
+  const fixed = ['#000000', '#ffffff', '#ffff00', '#777777', '#ff0000', '#0000ff', '#00ff00'];
+  for (const main of fixed) for (const accent of fixed) chk({ theme: 'ozel', main, accent });
+  let x = 7; const rnd = () => '#' + ((x = (x * 48271) % 2147483647) % 16777216).toString(16).padStart(6, '0');
+  for (let i = 0; i < 500; i++) chk({ theme: 'ozel', main: rnd(), accent: rnd() });
+  assert.deepEqual(T.norm({ theme: 'yok', mode: 3, main: 'red', accent: null, org: 5 }), T.DEFAULT);
+});
+
+test('Görünüm ayarı ve kurum logosu: doğrulanır, kalıcıdır; bozuk kayıt programı kilitlemez', async () => {
+  const dir = tmp(), c = createCore({ dataDir: dir });
+  assert.equal(c.settings.get().look.theme, 'ocaklar');
+  c.settings.patch({ look: { theme: 'ozel', main: '#0a6f9c', org: 'Örnek Şube' } });
+  assert.deepEqual(createCore({ dataDir: dir }).settings.get().look, { theme: 'ozel', mode: 'system', main: '#0a6f9c', accent: '#0074ab', org: 'Örnek Şube', icon: true });
+  for (const look of [{ theme: 'x' }, { mode: 'gece' }, { main: 'url(x)' }, { accent: '#fff' }, { org: 'a'.repeat(61) }, { org: 'a\nb' }, { icon: 1 }, null, 'x']) assert.throws(() => c.settings.patch({ look }), (e) => e.code === 'invalid_argument', JSON.stringify(look));
+  const f = path.join(dir, 'ayarlar.json'), j = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...j, look: 'bozuk' }));
+  const c2 = createCore({ dataDir: dir }); assert.equal(c2.settings.get().look.theme, 'ocaklar'); c2.settings.patch({ timeoutMs: 20000 });
+
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(100, 7)]).toString('base64');
+  assert.equal((await c.rpc('logoGet', [])).value, '');
+  assert.equal((await c.rpc('logoSet', [png])).value, png);
+  assert.equal((await createCore({ dataDir: dir }).rpc('logoGet', [])).value, png);
+  for (const bad of ['', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,AAAA', 'data:image/png;base64,' + 'A'.repeat(400), png + '"><script>', 5]) assert.equal((await c.rpc('logoSet', [bad])).error.code, 'invalid_argument');
+  assert.equal((await c.rpc('logoGet', [])).value, png, 'hatalı deneme eskisini bozmaz');
+  assert.equal((await c.rpc('logoClear', [])).value, ''); assert.equal((await c.rpc('logoGet', [])).value, '');
+});

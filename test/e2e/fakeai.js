@@ -1,0 +1,86 @@
+'use strict';
+// Sahte yapay zekâ: sayfanın istemlerini tanır ve hazır (tohum) paketlerden gerçekçi cevaplar üretir.
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..', '..');
+const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
+const CAL = JSON.parse(/<script type="application\/json" id="cal">(.*?)<\/script>/s.exec(html)[1]);
+const PDFTXT = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer', 'seminer-pdf.json'), 'utf8'));
+const TOC = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'toc_mock.json'), 'utf8'));
+
+const calendar = {
+  title: '2026-2027 Güz Dönemi', toc: TOC,
+  weeks: CAL.WK.map((w) => ({ label: w[0], extra: /ayı ·/.test(w[0]), items: w[1].map((o) => { const T = CAL.TOP[o[0]]; const ti = T.a ? TOC.findIndex((e) => e.page === T.a) : -1; return { t: T.t, page: ti >= 0 ? T.a : null }; }) })),
+};
+const recs = [];
+CAL.WK.forEach((w, wi) => {
+  if (calendar.weeks[wi].extra) return;
+  let pick = w[1].findIndex((o) => o[1] === 1); if (pick < 0) pick = 0;
+  recs.push({ week: wi, pick, why: w[1][pick][2] || 'Hikâye anlatımına uygun.', notes: w[1].map((o) => { const n = CAL.TOP[o[0]].note || ''; return /^Hassas/.test(n) ? 'hassas' : /^Dinî/.test(n) ? 'dini' : ''; }) });
+});
+
+function bestQuote(n, src) {
+  const nw = new Set(n.toLowerCase().match(/[a-zçğıöşüâîû]{5,}/g) || []);
+  let best = '', bs = 0;
+  for (const l of src.split('\n').map((x) => x.trim()).filter((x) => x.length > 40)) {
+    let s = 0; (l.toLowerCase().match(/[a-zçğıöşüâîû]{5,}/g) || []).forEach((w) => { if (nw.has(w)) s++; });
+    if (s > bs) { bs = s; best = l; }
+  }
+  return best.slice(0, 130);
+}
+
+// başlık → {om, nt, slides, quiz, disc, videoq, closing}
+const PKG = {};
+for (const [id, T] of Object.entries(CAL.TOP)) {
+  const f = path.join(ROOT, 'seed', 'packages', id + '.json');
+  if (!fs.existsSync(f) || !PDFTXT[id]) continue;
+  const pk = JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (pk.parts > 1) continue;
+  const src = PDFTXT[id];
+  const d = { om: ['Deneme: kaynakta polemik bir cümle pakete alınmadı.'], nt: ['Deneme: bir yazım farkı PDF ile karşılaştırılacak.'], slides: [], quiz: [], disc: [], videoq: '', closing: '' };
+  for (const s of pk.slides) {
+    if (!s.k) d.slides.push({ t: s.t, tg: s.tg, b: s.b, n: s.n, k: bestQuote(s.n, src) });
+    else if (s.k === 'quiz') d.quiz.push({ q: s.q, o: s.o, a: s.a, e: s.e, k: bestQuote(s.e + ' ' + s.q, src) });
+    else if (s.k === 'disc') d.disc = s.b;
+    else if (s.k === 'video') d.videoq = String(s.b[0]).replace(/^Soru:\s*/, '');
+    else if (s.k === 'end') d.closing = s.n;
+  }
+  PKG[T.t] = d;
+}
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+// Çağrı türü + yanıt. Dönen değer nesne ise JSON olarak, dize ise düz metin olarak gönderilir.
+function answer(input, M) {
+  M = M || {};
+  if (/seminer takvimi PDF’inin ilk sayfalarının metni/.test(input)) return Object.assign(clone(calendar), M.calTitle ? { title: M.calTitle } : {});
+  if (/Gençlere haftalık seminer yapılan bir eğitim programının/.test(input)) return clone(recs);
+  if (/en uygun videoyu web’de ara/.test(input)) {
+    return clone(M.videos || [
+      { title: 'Uydurma başlık bir', url: 'https://www.youtube.com/watch?v=goodvideo01', channel: 'Kanal Bir', why: 'Resmî kanal, 8 dk.' },
+      { title: 'Var olmayan video', url: 'https://www.youtube.com/watch?v=fakevideo03', channel: 'Kanal Hayalet', why: 'Uydurma.' },
+      { title: 'Uydurma başlık iki', url: 'https://youtu.be/goodvideo02', channel: 'Kanal İki', why: 'Üniversite kanalı.' },
+    ]);
+  }
+  if (/Sen gençlere seminer anlatan bir tarih eğitmenisin/.test(input)) return 'Metne göre bu olay 1919’da başladı. Ayrıntıyı salondaki hocaya da sorabilirsiniz.';
+  // Sistem kontrolünün küçük denemeleri (hızlı/güçlü model JSON’u ve arama)
+  if (/Yalnızca şu JSON nesnesini döndür/.test(input)) return { tamam: true };
+  if (/Web’de arayarak tek cümleyle yanıtla/.test(input)) return 'Türkiye’nin başkenti Ankara’dır.';
+  const title = ((/“([^”]+)” konulu/.exec(input)) || [])[1];
+  const pk = PKG[title];
+  if (!pk) return { __bad: 'bilinmeyen konu: ' + title };
+  if (/SLAYTLARINI hazırla/.test(input)) {
+    let from = 0, to = 99, m;
+    if ((m = /SADECE ilk (\d+) slaytı/.exec(input))) to = +m[1]; else if ((m = /SADECE (\d+)\. slayttan (\d+)\. slayda/.exec(input))) { from = +m[1] - 1; to = +m[2]; }
+    return { om: pk.om, nt: pk.nt, plan: pk.slides.map((s) => ({ t: s.t, odak: 'odak' })), slides: clone(pk.slides).slice(from, to).map((x) => ({ ...x, b: x.b.map((y, i) => (i ? y : 'Metne göre ' + y)) })) };  // sahte yapay zekâ kuralı çiğner; uygulama temizlemeli
+  }
+  if (/QUIZ VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, closing: pk.closing });
+  if (/otomatik denetim sorunlar buldu/.test(input)) {
+    const items = JSON.parse(/ÖĞELER \(JSON[^\n]*\n(.*)\n/.exec(input)[1]), out = {};
+    Object.keys(items).forEach((k) => { const m = /^([sq])(\d+)$/.exec(k); out[k] = m ? clone((m[1] === 's' ? pk.slides : pk.quiz)[+m[2]]) : clone(pk[k]); });
+    return out;
+  }
+  if (/titiz bir kaynak denetçisisin/.test(input)) return { issues: [] };
+  return { __bad: 'tanınmayan istem' };
+}
+
+module.exports = { answer, CAL, calendar, recs, PKG, PDFTXT };

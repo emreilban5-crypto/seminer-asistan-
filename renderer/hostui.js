@@ -1,0 +1,280 @@
+/* Ayarlar ekranı: sağlayıcı seçimi, API anahtarı, model adları, bağlantı denemesi; anahtar yoksa uyarı şeridi.
+   Anahtar yalnızca yazılırken bu sayfada bulunur; kaydedilince alan boşaltılır ve hiçbir yerde geri gösterilmez. */
+(function () {
+  'use strict';
+  var HX = window.__hx, bar = document.getElementById('hx-bar');
+  if (!bar) return;
+  if (!window.host || !HX || !HX.call) {
+    bar.textContent = 'Bu sayfa masaüstü uygulamasının içinde çalışmak için hazırlandı; yapay zekâ ve kayıt burada kullanılamaz.';
+    bar.style.padding = '12px 16px'; return;
+  }
+  var call = HX.call, S = null, dlg = null, info = null;
+  var NAMES = { openai: 'OpenAI', gemini: 'Google Gemini' };
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); });
+    if (text != null) e.textContent = text;
+    return e;
+  };
+
+  // ---------- üst şerit ----------
+  var top = el('div', { 'class': 'hx-top' }), who = el('span', { 'class': 'hx-who', id: 'hx-who' }), openBtn = el('button', { type: 'button', id: 'hx-open' }, 'Ayarlar');
+  top.appendChild(who); top.appendChild(openBtn); HX.top = top; HX.el = el;
+  var banner = el('div', { id: 'hx-banner', role: 'status', hidden: '' }), bmsg = el('p'), bbtn = el('button', { type: 'button', id: 'hx-banner-open', 'class': 'm' }, 'Ayarları aç');
+  banner.appendChild(bmsg); banner.appendChild(bbtn);
+  bar.appendChild(top); bar.appendChild(banner);
+  openBtn.onclick = bbtn.onclick = function () { openDlg(); };
+
+  function showBanner(msg) { bmsg.textContent = msg; banner.hidden = false; }
+  function hideBanner() { banner.hidden = true; }
+  function provName(p) { return NAMES[p] || p; }
+
+  async function load() { S = await call('settingsGet'); return S; }
+  function paintTop() {
+    if (!S) return;
+    var p = S.settings.provider, has = S.hasKey[p];
+    who.textContent = 'Yapay zekâ: ' + provName(p) + (has ? ' · anahtar kayıtlı' : ' · anahtar yok');
+    if (!has) showBanner('Yapay zekâ henüz ayarlanmadı. Paket hazırlama, video arama ve sesli soru için API anahtarı gerekir.');
+    else hideBanner();
+  }
+  async function refresh() { try { await load(); paintTop(); } catch (e) { who.textContent = 'Ayarlar okunamadı: ' + (e && e.message || ''); } }
+
+  window.addEventListener('hx-ai-error', function (ev) {
+    var d = ev.detail || {};
+    if (d.blocking) showBanner(d.message || 'Yapay zekâ kullanılamıyor. Ayarları kontrol edin.');
+  });
+  window.addEventListener('hx-tts-error', function (ev) {
+    if (dlg && dlg.open) return;  // ayarlar açıkken sonuç “Sesi dene” satırında gösterilir
+    showBanner('Yapay zekâ sesi kullanılamadı, cihaz sesine geçildi. ' + ((ev.detail && ev.detail.message) || ''));
+  });
+
+  // ---------- ayarlar penceresi ----------
+  function build() {
+    dlg = el('dialog', { id: 'hx-dlg', 'aria-labelledby': 'hx-h' });
+    var f = el('form', { 'class': 'hx-form', method: 'dialog' });
+    f.innerHTML =
+      '<h2 id="hx-h">Ayarlar</h2>' +
+      '<section><h3>Yapay zekâ sağlayıcısı</h3><div class="hx-row" role="radiogroup" aria-label="Sağlayıcı">' +
+      '<label class="hx-radio"><input type="radio" name="hx-prov" value="openai"> OpenAI</label>' +
+      '<label class="hx-radio"><input type="radio" name="hx-prov" value="gemini"> Google Gemini</label></div>' +
+      '<p class="mu">Kurumunuzun kendi sağlayıcı hesabı kullanılır; kullanım ücreti doğrudan sağlayıcıya ödenir.</p></section>' +
+      '<section><h3>API anahtarı</h3><div class="hx-row"><input type="password" id="hx-key" autocomplete="off" spellcheck="false" aria-label="API anahtarı" placeholder="Anahtarı buraya yapıştırın">' +
+      '<button type="button" id="hx-keysave" class="m">Kaydet</button><button type="button" id="hx-keyclear">Sil</button></div>' +
+      '<p id="hx-keystate" role="status"></p><p><a href="#" id="hx-keylink">Anahtarı nereden alırım?</a></p></section>' +
+      '<section><h3>Bağlantı</h3><div class="hx-row"><button type="button" id="hx-test">Bağlantıyı dene</button></div><p id="hx-testres" class="mu" role="status"></p></section>' +
+      '<details id="hx-adv"><summary>Gelişmiş: model adları</summary>' +
+      '<p class="mu">Model adları sağlayıcıya göre zamanla değişir. Bağlantı denemesi hesabınızda bulunmayan bir ad görürse burada düzeltin.</p>' +
+      '<div class="hx-grid"><label>Güçlü model (paket hazırlama, denetim)<input type="text" id="hx-m-complex" spellcheck="false"></label>' +
+      '<label>Standart model (öneri, düzeltme, soru-cevap)<input type="text" id="hx-m-default" spellcheck="false"></label>' +
+      '<label>Hızlı model (kısa işler)<input type="text" id="hx-m-quick" spellcheck="false"></label>' +
+      '<label>Ses tanıma modeli (mikrofonla soru)<input type="text" id="hx-m-stt" spellcheck="false"></label></div>' +
+      '<div class="hx-row"><button type="button" id="hx-msave">Model adlarını kaydet</button><button type="button" id="hx-mreset">Varsayılana dön</button></div><p id="hx-mres" class="mu" role="status"></p></details>' +
+      '<section id="hx-yt"><h3>Ücretsiz video araması (YouTube)</h3>' +
+      '<p class="mu">Ücretsiz Google (Gemini) anahtarında web araması kapalıdır. Buraya ücretsiz bir YouTube Data API anahtarı girerseniz uygulama videoyu doğrudan YouTube’da arar (günde 100 arama, kart gerekmez).</p>' +
+      '<div class="hx-row"><input type="password" id="hx-ykey" autocomplete="off" spellcheck="false" aria-label="YouTube Data API anahtarı" placeholder="YouTube anahtarını buraya yapıştırın"><button type="button" id="hx-ysave">Kaydet ve dene</button><button type="button" id="hx-yclear">Sil</button></div>' +
+      '<p id="hx-ystate" class="mu" role="status"></p><p><a href="#" id="hx-ylink1">1. YouTube Data API’yi etkinleştir</a> · <a href="#" id="hx-ylink2">2. Anahtar oluştur</a></p></section>' +
+      '<section id="hx-vsec"><h3>Yapay zekâ sesi (isteğe bağlı)</h3>' +
+      '<p class="mu">Cihazın kendi sesi robot gibi duyulabilir. Daha doğal bir anlatım için iki seçenek var; seminer onay ekranındaki “Ses” listesinden “Yapay zekâ sesi”ni seçince devreye girer.</p>' +
+      '<div role="radiogroup" aria-label="Ses kaynağı"><label class="hx-radio"><input type="radio" name="hx-veng" value="local"> <span><b>Bu bilgisayarda çalışan ses</b>: ücretsiz, sınırsız, internetsiz. Bir kez indirilir.</span></label>' +
+      '<label class="hx-radio"><input type="radio" name="hx-veng" value="gemini"> <span><b>Google bulut sesi</b>: Gemini anahtarı gerekir, metin Google’a gönderilir. Ücretsiz anahtarda günlük sınır vardır.</span></label></div>' +
+      '<div id="hx-lbox"><div class="hx-row"><button type="button" id="hx-linst" class="m">Ücretsiz sesi indir</button><button type="button" id="hx-lcancel">İndirmeyi durdur</button><button type="button" id="hx-lrem">İndirilen sesi sil</button></div>' +
+      '<progress id="hx-lbar" class="hx-pb" max="1" value="0" aria-label="İndirme ilerlemesi"></progress><p id="hx-lstate" class="mu" role="status"></p>' +
+      '<p class="mu">Model: Supertonic 3 (Supertone Inc.), OpenRAIL-M lisansı. Zararlı ve yanıltıcı kullanım yasaktır. <a href="#" id="hx-llic">Lisans</a></p>' +
+      '<div class="hx-row" id="hx-lvrow"><label for="hx-lvoice">Ses</label><select id="hx-lvoice"></select><button type="button" id="hx-ltry">Sesi dene</button></div></div>' +
+      '<div id="hx-gbox">' +
+      '<div class="hx-row"><label for="hx-voice">Ses</label><select id="hx-voice"></select><button type="button" id="hx-vtry">Sesi dene</button></div>' +
+      '<div class="hx-row" id="hx-vkeybox"><input type="password" id="hx-vkey" autocomplete="off" spellcheck="false" aria-label="Google (Gemini) API anahtarı" placeholder="Google (Gemini) anahtarı"><button type="button" id="hx-vkeysave">Kaydet</button></div>' +
+      '<p id="hx-vstate" class="mu" role="status"></p>' +
+      '<details id="hx-vadv"><summary>Gelişmiş: konuşma modeli</summary><div class="hx-grid"><label>Konuşma modeli adı<input type="text" id="hx-m-tts" spellcheck="false"></label></div>' +
+      '<div class="hx-row"><button type="button" id="hx-vmsave">Kaydet</button><button type="button" id="hx-vmreset">Varsayılana dön</button></div></details></div><p id="hx-ltres" class="mu" role="status"></p></section>' +
+      '<details id="hx-refd"><summary>Gelişmiş: YouTube videosu açılmıyorsa</summary>' +
+      '<p class="mu">Video “Hata 153” ya da “Bu video oynatılamıyor” diyorsa YouTube, gömülü oynatıcıdan bir site adresi (Referer) bekliyor olabilir. Önce boş bırakın; sorun sürerse kurumunuzun https:// ile başlayan bir adresini yazın (örneğin https://kurumunuz.org). Kaydedince videoyu yeniden açın.</p>' +
+      '<div class="hx-row"><input type="text" id="hx-referer" spellcheck="false" aria-label="Referer adresi" placeholder="https://kurumunuz.org"><button type="button" id="hx-refsave">Kaydet</button></div><p id="hx-refres" class="mu" role="status"></p></details>' +
+      '<section id="hx-extra"></section>' +
+      '<section><h3>Gizlilik</h3><p class="mu">Kayıtlar (paketler, onaylar, dönemler) yalnızca bu bilgisayarda tutulur. Konu metinleri, soruların ve sesli soruların kaydı seçtiğiniz yapay zekâ sağlayıcısına gönderilir. API anahtarı bu bilgisayarda şifreli saklanır ve ekrana geri getirilmez.</p></section>' +
+      '<p class="mu hx-info" id="hx-info"></p>' +
+      '<div class="hx-row"><button value="close" class="m" id="hx-close">Kapat</button></div>';
+    dlg.appendChild(f); document.body.appendChild(dlg);
+    info = $('hx-info');
+    f.querySelectorAll('input[name=hx-prov]').forEach(function (r) {
+      r.onchange = async function () { if (!r.checked) return; try { S = await call('settingsSet', [{ provider: r.value }]); } catch (e) { $('hx-testres').textContent = e.message; } paintAll(); window.dispatchEvent(new Event('hx-settings-changed')); };
+    });
+    $('hx-keysave').onclick = saveKey; $('hx-keyclear').onclick = clearKey;
+    $('hx-key').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); saveKey(); } };
+    $('hx-keylink').onclick = function (e) { e.preventDefault(); var u = S && S.providers[S.settings.provider].keyUrl; if (u && window.host.openExternal) window.host.openExternal(u); };
+    $('hx-test').onclick = testConn; $('hx-msave').onclick = saveModels; $('hx-mreset').onclick = resetModels;
+    $('hx-voice').onchange = saveVoice; $('hx-vtry').onclick = tryVoice; $('hx-vkeysave').onclick = saveVoiceKey;
+    $('hx-vkey').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); saveVoiceKey(); } };
+    $('hx-vmsave').onclick = function () { saveVoiceModel(false); }; $('hx-vmreset').onclick = function () { saveVoiceModel(true); };
+    $('hx-refsave').onclick = saveReferer;
+    f.querySelectorAll('input[name=hx-veng]').forEach(function (r) { r.onchange = function () { if (r.checked) setVoice({ engine: r.value }); }; });
+    $('hx-lvoice').onchange = function () { setVoice({ local: $('hx-lvoice').value }); };
+    $('hx-ltry').onclick = tryVoice;
+    $('hx-linst').onclick = async function () { try { L = await call('localTtsInstall'); } catch (e) { $('hx-lstate').textContent = e.message || 'İndirilemedi.'; } paintLocal(true); poll(); };
+    $('hx-lcancel').onclick = async function () { try { L = await call('localTtsCancel'); } catch (e) { /* durum yenilenir */ } };
+    $('hx-lrem').onclick = async function () {
+      var b = $('hx-lrem');
+      if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Emin misiniz? Sil'; setTimeout(function () { b.dataset.arm = ''; b.textContent = 'İndirilen sesi sil'; }, 4000); return; }
+      b.dataset.arm = ''; b.textContent = 'İndirilen sesi sil';
+      try { L = await call('localTtsRemove'); S = await call('settingsGet'); } catch (e) { $('hx-lstate').textContent = e.message || 'Silinemedi.'; }
+      paintLocal(true); window.dispatchEvent(new Event('hx-settings-changed'));
+    };
+    $('hx-llic').onclick = function (e) { e.preventDefault(); if (L && window.host.openExternal) window.host.openExternal(L.licenseUrl); };
+    $('hx-ysave').onclick = saveYt; $('hx-ykey').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); saveYt(); } };
+    $('hx-yclear').onclick = async function () { try { S = await call('keyClear', ['youtube']); paintYt(); } catch (e) { ysay('hx-bad', e.message || 'Silinemedi.'); } };
+    [['hx-ylink1', 'https://console.cloud.google.com/apis/library/youtube.googleapis.com'], ['hx-ylink2', 'https://console.cloud.google.com/apis/credentials']].forEach(function (x) { $(x[0]).onclick = function (e) { e.preventDefault(); if (window.host.openExternal) window.host.openExternal(x[1]); }; });
+    dlg.addEventListener('close', function () { if (testing && HX.tts) HX.tts.stop(); testing = false; });
+    if (HX.extraSettings) HX.extraSettings($('hx-extra'), { call: call, get: function () { return S; }, reload: load });
+  }
+
+  function paintKey() {
+    var p = S.settings.provider, has = S.hasKey[p], o = $('hx-keystate');
+    o.className = has ? 'hx-ok' : 'mu';
+    o.textContent = has ? ('Anahtar kayıtlı' + (S.encrypted ? ' (bu bilgisayarda şifreli saklanıyor).' : '. Uyarı: bu bilgisayarda şifreleme kullanılamadığı için anahtar şifrelenmeden saklanıyor.')) : 'Henüz anahtar girilmemiş.';
+    $('hx-keyclear').disabled = !has;
+  }
+  function paintModels() {
+    var p = S.settings.provider, m = Object.assign({}, S.providers[p].models, (S.settings.models && S.settings.models[p]) || {});
+    ['complex', 'default', 'quick'].forEach(function (t) { $('hx-m-' + t).value = m[t] || ''; });
+    $('hx-m-stt').value = (S.settings.stt && S.settings.stt[p]) || S.providers[p].stt || '';
+  }
+  function paintVoice() {
+    var t = (S.providers.gemini && S.providers.gemini.tts) || {}, sel = $('hx-voice'), has = !!S.hasKey.gemini, o = $('hx-vstate');
+    if (!sel.options.length) (t.voices || []).forEach(function (v) { sel.appendChild(el('option', { value: v }, v)); });
+    sel.value = (S.settings.voice && S.settings.voice.name) || t.defaultVoice || '';
+    $('hx-vkeybox').hidden = has; $('hx-vkey').value = '';
+    o.className = has ? 'hx-ok' : 'mu';
+    o.textContent = has ? ((S.settings.provider === 'gemini' ? 'Metin yapay zekâsıyla aynı Google anahtarı kullanılıyor.' : 'Google anahtarı kayıtlı; yalnızca konuşma için kullanılır.') + ' Kullanmak için seminer onay ekranındaki “Ses” listesinden “Yapay zekâ sesi”ni seçin.') : 'Bulut sesi için Google (Gemini) anahtarı gerekir. Anahtar yoksa cihaz sesi kullanılır.';
+    $('hx-m-tts').value = (S.settings.tts && S.settings.tts.gemini) || t.model || '';
+    $('hx-referer').value = S.settings.referer || ''; $('hx-refres').textContent = '';
+  }
+  function paintAll() {
+    if (!S) return;
+    dlg.querySelectorAll('input[name=hx-prov]').forEach(function (r) { r.checked = r.value === S.settings.provider; });
+    paintKey(); paintModels(); paintVoice(); paintLocal(); paintYt(); paintTop();
+    $('hx-testres').textContent = ''; $('hx-mres').textContent = '';
+  }
+  var testing = false;
+  function vsay(cls, text) { var o = $(S && S.settings.voice.engine === 'local' ? 'hx-ltres' : 'hx-vstate'); o.className = cls; o.textContent = text; }
+  async function saveVoice() {
+    try { S = await call('settingsSet', [{ voice: { name: $('hx-voice').value } }]); vsay('hx-ok', 'Ses kaydedildi: ' + S.settings.voice.name + '. “Sesi dene” ile dinleyebilirsiniz.'); window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { vsay('hx-bad', e.message || 'Ses kaydedilemedi.'); }
+  }
+  async function tryVoice() {
+    var b = $(S.settings.voice.engine === 'local' ? 'hx-ltry' : 'hx-vtry'), t = HX.makeTts && HX.makeTts();
+    if (!t) { vsay('hx-bad', 'Yapay zekâ sesi bu ortamda kullanılamıyor.'); return; }
+    if (t.active()) { vsay('mu', 'Şu anda bir okuma sürüyor. Bitince ya da durdurunca deneyin.'); return; }
+    b.disabled = true; testing = true; vsay('mu', 'Ses hazırlanıyor…');
+    try { await t.speak([{ text: 'Merhaba! Bugünkü seminerimize hoş geldiniz. Birlikte ilginç bir hikâyeyi dinleyeceğiz.' }], { rate: 1 }); vsay('hx-ok', 'Ses çalındı.'); }
+    catch (e) { if (e && e.code === 'stopped') vsay('mu', ''); else vsay('hx-bad', (e && e.message) || 'Ses çalınamadı.'); }
+    testing = false; b.disabled = false;
+  }
+  async function saveVoiceKey() {
+    var v = $('hx-vkey').value.trim();
+    if (v.length < 8) { vsay('hx-bad', 'Anahtar çok kısa görünüyor; tamamını yapıştırın.'); return; }
+    try { S = await call('keySet', ['gemini', v]); $('hx-vkey').value = ''; paintAll(); window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { vsay('hx-bad', e.message || 'Anahtar kaydedilemedi.'); }
+  }
+  async function saveVoiceModel(reset) {
+    var name = reset ? ((S.providers.gemini.tts || {}).model || '') : $('hx-m-tts').value.trim();
+    try { S = await call('settingsSet', [{ tts: { gemini: name } }]); paintVoice(); vsay('hx-ok', reset ? 'Varsayılan konuşma modeli yüklendi.' : 'Konuşma modeli kaydedildi.'); window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { vsay('hx-bad', e.message || 'Kaydedilemedi.'); }
+  }
+  // ---------- bilgisayarda çalışan ses ----------
+  var L = null, polling = false;
+  async function setVoice(v) {
+    try { S = await call('settingsSet', [{ voice: v }]); $('hx-ltres').textContent = ''; paintLocal(true); window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { vsay('hx-bad', e.message || 'Ses kaydedilemedi.'); }
+  }
+  async function paintLocal(have) {
+    if (!have || !L) { try { L = await call('localTtsStatus'); } catch (e) { return; } if (L.running) poll(); }
+    var eng = S.settings.voice.engine, sel = $('hx-lvoice'), o = $('hx-lstate'), mb = function (n) { return Math.round(n / 1048576); };
+    dlg.querySelectorAll('input[name=hx-veng]').forEach(function (r) { r.checked = r.value === eng; });
+    if (!sel.options.length) L.voices.forEach(function (v) { sel.appendChild(el('option', { value: v }, (v[0] === 'F' ? 'Kadın ' : 'Erkek ') + v[1])); });
+    sel.value = S.settings.voice.local;
+    $('hx-lbox').hidden = eng !== 'local'; $('hx-gbox').hidden = eng === 'local';
+    $('hx-linst').hidden = L.installed || L.running; $('hx-lcancel').hidden = !L.running; $('hx-lrem').hidden = !L.installed; $('hx-lvrow').hidden = !L.installed;
+    $('hx-lbar').hidden = !L.running; $('hx-lbar').max = L.total || 1; $('hx-lbar').value = L.total ? Math.min(L.got, L.total) : 0;
+    o.className = L.error ? 'hx-bad' : (L.installed ? 'hx-ok' : 'mu');
+    o.textContent = L.running ? 'İndiriliyor: ' + mb(L.got) + (L.total ? ' / ' + mb(L.total) : '') + ' MB. Pencereyi kapatabilirsiniz; program açık kalmalı.' : L.installed ? 'Ses bu bilgisayarda hazır; internet gerekmez.' : (L.error || 'Henüz indirilmedi (yaklaşık 400 MB).');
+  }
+  async function poll() {
+    if (polling) return; polling = true;
+    try { do { await new Promise(function (r) { setTimeout(r, 700); }); L = await call('localTtsStatus'); if (S) await paintLocal(true); } while (L.running); if (L.installed) window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { /* sonraki açılışta yeniden okunur */ }
+    polling = false;
+  }
+  function ysay(cls, text) { var o = $('hx-ystate'); o.className = cls; o.textContent = text; }
+  function paintYt() { var has = !!S.hasKey.youtube; $('hx-ykey').value = ''; $('hx-yclear').disabled = !has; ysay(has ? 'hx-ok' : 'mu', has ? 'YouTube anahtarı kayıtlı; video araması ücretsiz yapılır.' : 'Henüz anahtar girilmemiş.'); }
+  async function saveYt() {
+    var v = $('hx-ykey').value.trim(), b = $('hx-ysave');
+    if (v.length < 8) { ysay('hx-bad', 'Anahtar çok kısa görünüyor; tamamını yapıştırın.'); return; }
+    b.disabled = true;
+    try { S = await call('keySet', ['youtube', v]); paintYt(); ysay('mu', 'Deneniyor…'); var l = await call('videoSearch', ['Anadolu Selçuklu tarihi']); ysay('hx-ok', 'YouTube araması çalışıyor (' + l.length + ' aday bulundu). Anahtar kayıtlı.'); }
+    catch (e) { ysay('hx-bad', e.message || 'Denenemedi.'); }
+    b.disabled = false;
+  }
+  async function saveReferer() {
+    var o = $('hx-refres');
+    try { S = await call('settingsSet', [{ referer: $('hx-referer').value.trim() }]); o.className = 'hx-ok'; o.textContent = S.settings.referer ? 'Kaydedildi: ' + S.settings.referer : 'Kaydedildi (boş: varsayılan davranış).'; }
+    catch (e) { o.className = 'hx-bad'; o.textContent = e.message || 'Kaydedilemedi.'; }
+  }
+
+  async function saveKey() {
+    var inp = $('hx-key'), v = inp.value.trim(), o = $('hx-keystate');
+    if (v.length < 8) { o.className = 'hx-bad'; o.textContent = 'Anahtar çok kısa görünüyor; tamamını yapıştırın.'; return; }
+    try { S = await call('keySet', [S.settings.provider, v]); inp.value = ''; paintAll(); window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { o.className = 'hx-bad'; o.textContent = e.message || 'Anahtar kaydedilemedi.'; }
+  }
+  async function clearKey() {
+    try { S = await call('keyClear', [S.settings.provider]); paintAll(); window.dispatchEvent(new Event('hx-settings-changed')); }
+    catch (e) { $('hx-keystate').textContent = e.message || 'Anahtar silinemedi.'; }
+  }
+  async function testConn() {
+    var b = $('hx-test'), o = $('hx-testres'); b.disabled = true; o.className = 'mu'; o.textContent = 'Deneniyor…';
+    try {
+      var r = await call('aiTest', []);
+      o.className = r.ok ? 'hx-ok' : 'hx-bad';
+      o.textContent = r.message || (r.ok ? 'Bağlantı çalışıyor.' : 'Bağlantı kurulamadı.');
+      if (r.ok && r.models && r.models.length) o.textContent += ' (' + r.models.length + ' model listelendi.)';
+    } catch (e) { o.className = 'hx-bad'; o.textContent = e.message || 'Deneme başarısız.'; }
+    b.disabled = false;
+  }
+  async function saveModels() {
+    var p = S.settings.provider, o = $('hx-mres'), models = {}, stt = {};
+    models[p] = { complex: $('hx-m-complex').value.trim(), default: $('hx-m-default').value.trim(), quick: $('hx-m-quick').value.trim() };
+    stt[p] = $('hx-m-stt').value.trim();
+    try { S = await call('settingsSet', [{ models: models, stt: stt }]); paintModels(); o.className = 'hx-ok'; o.textContent = 'Kaydedildi.'; }
+    catch (e) { o.className = 'hx-bad'; o.textContent = e.message || 'Kaydedilemedi.'; }
+  }
+  async function resetModels() {
+    var p = S.settings.provider, d = S.providers[p], models = {}, stt = {};
+    models[p] = Object.assign({}, d.models); stt[p] = d.stt;
+    try { S = await call('settingsSet', [{ models: models, stt: stt }]); paintModels(); $('hx-mres').className = 'hx-ok'; $('hx-mres').textContent = 'Varsayılan adlar yüklendi.'; }
+    catch (e) { $('hx-mres').className = 'hx-bad'; $('hx-mres').textContent = e.message || 'Yüklenemedi.'; }
+  }
+
+  async function openDlg() {
+    if (!dlg) build();
+    try { await load(); } catch (e) { /* eski değerle aç */ }
+    if (!S) return;
+    paintAll();
+    try { var a = await call('appInfo'); info.textContent = 'Sürüm ' + (a.version || '?') + ' · Kayıt klasörü: ' + (a.dataDir || '?'); } catch (e) { info.textContent = ''; }
+    if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+    var k = $('hx-key'); if (k && !S.hasKey[S.settings.provider]) k.focus();
+  }
+  HX.openSettings = openDlg;
+
+  // ---------- başlangıç ----------
+  // Diğer betikler (host-diag.js) ayarlar penceresine bölüm ekler; hepsi yüklendikten sonra başlanır.
+  function init() {
+    refresh().then(function () {
+      var first = false;
+      try { first = !localStorage.getItem('hx:seen'); if (first) localStorage.setItem('hx:seen', '1'); } catch (e) { first = false; }
+      if (first && S && !S.hasKey[S.settings.provider]) openDlg();
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  window.addEventListener('hx-settings-changed', refresh);
+})();

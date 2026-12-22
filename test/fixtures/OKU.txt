@@ -1,0 +1,6 @@
+Bu klasörde gerçek dönem PDF’i (takvim.pdf) tutulmaz.
+Uçtan uca testin I senaryosu (yeni dönem sihirbazı) için bir dönem PDF’inin yolunu verin:
+
+  SEMINER_TEST_PDF=/yol/takvim.pdf node test/e2e/run.js
+
+Verilmezse I senaryosu “atlandı” olarak raporlanır; diğer senaryolar etkilenmez.
