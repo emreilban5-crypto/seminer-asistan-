@@ -10,8 +10,8 @@
   var brand = el('div', { id: 'hx-brand' }), img = el('img', { id: 'hx-logo', alt: '' }), org = el('span', { id: 'hx-org' }, NAME);
   img.hidden = true; brand.appendChild(img); brand.appendChild(org);
   top.insertBefore(brand, top.firstChild);
-  (HX.quick = HX.quick || []).push({ id: 'hx-look-open', title: 'Renkler ve logo', note: 'Renk düzeni, açık/koyu, kurum adı', open: function () { open(); },
-    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 3a9 9 0 1 0 0 18c1.7 0 2.2-1.1 1.7-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3.2C20.700 7.200 17 3 12 3Z"/><g fill="currentColor"><circle cx="7.600" cy="11.500" r="1.400"/><circle cx="10.400" cy="7.400" r="1.400"/><circle cx="15.200" cy="7.900" r="1.400"/></g></svg>' });
+  (HX.quick = HX.quick || []).push({ id: 'hx-look-open', title: 'Renkler ve logo', build: build, show: open, hide: function () { TH.apply(L); },
+    icon: '<path d="M12 3a9 9 0 1 0 0 18c1.7 0 2.2-1.1 1.7-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3.2C20.700 7.200 17 3 12 3Z"/><g fill="currentColor" stroke="none"><circle cx="7.600" cy="11.500" r="1.400"/><circle cx="10.400" cy="7.400" r="1.400"/><circle cx="15.200" cy="7.900" r="1.400"/></g>' });
   function paintBrand() {
     org.textContent = L.org || NAME;
     img.className = logo ? 'hx-own' : ''; img.src = logo || 'simge.png'; img.hidden = false;
@@ -25,10 +25,9 @@
     return s;
   }
   function build() {
-    dlg = el('dialog', { id: 'hx-look', 'aria-labelledby': 'hx-lh' });
-    var f = el('form', { 'class': 'hx-form', method: 'dialog' });
+    dlg = el('div', { id: 'hx-look' }); var f = dlg;
     f.innerHTML =
-      '<h2 id="hx-lh">Renkler ve logo</h2><p class="mu">Seçtiğiniz anda uygulanır ve bu bilgisayarda hatırlanır.</p>' +
+      '<p class="mu">Seçtiğiniz anda uygulanır ve bu bilgisayarda hatırlanır.</p>' +
       '<section><h3>Renk düzeni</h3><div id="hx-themes" role="radiogroup" aria-label="Renk düzeni"></div>' +
       '<div id="hx-cust"><div class="hx-row"><label class="hx-color"><input type="color" id="hx-cmain"> Ana renk (üst şerit ve zemin tonu)</label>' +
       '<label class="hx-color"><input type="color" id="hx-cacc"> Vurgu rengi (düğmeler, başlıklar)</label></div>' +
@@ -41,9 +40,13 @@
       '<div class="hx-row"><button type="button" id="hx-logopick">Logo seç</button><button type="button" id="hx-logodel">Logoyu kaldır</button><input type="file" id="hx-logofile" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Logo dosyası" hidden></div>' +
       '<label class="hx-radio" id="hx-icrow"><input type="checkbox" id="hx-icon"> Bu logoyu masaüstü simgesi olarak da kullan</label>' +
       '<p class="mu">Programla Ülkü Ocakları amblemi gelir. Başka bir logo seçerseniz onun yerine görünür. Yalnızca kullanma yetkiniz olan bir logo ekleyin.</p></section>' +
+      '<section><h3>Açılış</h3><label class="hx-radio"><input type="checkbox" id="hx-acl"> Program açılırken amblemli geçişi göster</label></section>' +
       '<p id="hx-lookst" class="mu" role="status"></p>' +
-      '<div class="hx-row"><button value="close" class="m" id="hx-lookclose">Kapat</button><button type="button" id="hx-lookreset">Renkleri başa döndür</button></div>';
-    dlg.appendChild(f); document.body.appendChild(dlg);
+      '<div class="hx-row"><button type="button" id="hx-lookreset">Renkleri başa döndür</button></div>';
+    return dlg;
+  }
+  function wire() {
+    var f = dlg;
     f.querySelectorAll('input[name=hx-mode]').forEach(function (r) { r.onchange = function () { if (r.checked) save({ mode: r.value }); }; });
     [['hx-cmain', 'main'], ['hx-cacc', 'accent']].forEach(function (x) {
       var i = $(x[0]), p = function () { var o = {}; o[x[1]] = i.value.toLowerCase(); return o; };
@@ -56,13 +59,14 @@
     $('hx-logofile').onchange = pickLogo;
     $('hx-logodel').onclick = async function () { try { logo = await call('logoClear', []); await iconNote('Logo kaldırıldı.'); } catch (e) { say('hx-bad', e.message || 'Kaldırılamadı.'); } paint(); };
     $('hx-icon').onchange = async function () { await save({ icon: $('hx-icon').checked }); iconNote(''); };
+    try { $('hx-acl').checked = localStorage.getItem('hx:acilis') !== '0'; } catch (e) { $('hx-acl').checked = true; }
+    $('hx-acl').onchange = function () { try { localStorage.setItem('hx:acilis', this.checked ? '1' : '0'); say('hx-ok', 'Kaydedildi. Bir sonraki açılışta uygulanır.'); } catch (e) { say('hx-bad', 'Kaydedilemedi.'); } };
     $('hx-lookreset').onclick = function () { var d = TH.DEFAULT; save({ theme: d.theme, mode: d.mode, main: d.main, accent: d.accent }, 'Renkler başa döndü.'); };
-    dlg.addEventListener('close', function () { TH.apply(L); });
   }
   function say(cls, t) { var o = $('hx-lookst'); if (!o) return; o.className = cls; o.textContent = t; }
   function paint() {
     paintBrand();
-    if (!dlg) return;
+    if (!wired) return;
     var box = $('hx-themes'), foc = document.activeElement && box.contains(document.activeElement), dark = TH.dark();
     box.textContent = '';
     TH.THEMES.concat([{ id: 'ozel', name: 'Kendi renklerim', note: 'İki rengi siz seçin' }]).forEach(function (t) {
@@ -116,7 +120,8 @@
     try { logo = await call('logoGet', []) || ''; } catch (e) { logo = ''; }
     paint();
   }
-  async function open() { if (!dlg) build(); say('mu', ''); await load(); if (!dlg.open) dlg.showModal(); }
-  if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', function () { if (dlg && dlg.open) paint(); }); }
+  var wired = false;
+  async function open() { if (!wired) { wired = true; wire(); } say('mu', ''); await load(); }
+  if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', function () { if (wired && dlg.hasAttribute('open')) paint(); }); }
   load();
 })();

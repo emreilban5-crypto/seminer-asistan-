@@ -13,6 +13,16 @@ Uygulama kendi yapay zekâ katmanını taşır; Claude hesabına ya da başka bi
 
 **Model adları:** Bunlarla uğraşmanız gerekmez. Yazılı model anahtarınızda kapalıysa, günlük hakkı dolduysa ya da yanıt vermiyorsa program sıradaki uygun modeli kendisi dener, çalışanı hatırlar ve sonraki isteklerde onu kullanır (`core/ai/models.js`; metin, ses tanıma ve seslendirme için). Tanımadığı yeni modelleri anahtarın kendi listesinden seçer, bu yüzden bir model ileride kaldırılsa da çalışmayı sürdürür. O anda seçilen model *Ayarlar → Gelişmiş: model adları* bölümünde yazar. Sağlayıcı, anahtar ya da model ayarı değişince bu hafıza sıfırlanır.
 
+**Menü:** Üst şeritte *Takvim*, *Kayıtlar ve raporlar*, *Dönemler* ve *Ayarlar* bulunur (seminer sürerken yalnızca Ayarlar kalır). Ayarlar yedi bölümlü tek penceredir: Yapay zekâ, Ses, Video, Salon modu, Renkler ve logo, Sistem kontrolü, Gizlilik ve sürüm. Program açılırken amblemli kısa bir geçiş oynar; tıklayınca geçer, *Renkler ve logo* bölümünden kapatılır. (`renderer/host-menu.js`)
+
+**Dönemler:** Biten dönem *Dönemi kapat* ile takvimden kalkar; o dönemin seminer kayıtları ve raporları da listeden çıkar. Kapatmak hiçbir şeyi silmez, *Geri aç* ile döner. *Kalıcı olarak sil* yalnızca kapalı dönemde çalışır: dönemin metinleri, paketleri, onayları, kayıtları ve fotoğrafları silinir (programla gelen dönemde yalnızca kayıtlar silinir). Yeni dönem PDF’i kaydedilince önceki dönemi kapatma önerilir. (`core/donem.js`)
+
+**Toplu rapor:** *Kayıtlar ve raporlar* listesi dönem ve aya göre süzülür; listedeki seminerlerin raporları tek PDF yapılır (her rapor bir sayfa). Fotoğrafı, ili ya da katılımcı sayısı eksik raporlar adıyla yazılır.
+
+**Onay ekranındaki yardımcılar:** *Seminere hazır mı?* sesleri, interneti, videoyu, anahtarı ve onayı denetler. *Duyuru afişi* konu, tarih, saat ve yerle A4 afiş yapar; resim olarak kaydedilir ya da yazdırılır. Son 45 günde yapılan başka bir seminer varsa seminer onun üç maddelik hatırlatmasıyla başlar (istenirse kapatılır). Video bitince seminer beş saniye sonra kendisi devam eder; YouTube bildirim göndermezse *Video bitti, devam et* düğmesi çalışır.
+
+**Ses kalitesi:** Bilgisayarda çalışan seste metin okunmadan önce okunduğu gibi yazılır (sayılar, tarihler, Romen rakamları, kısaltmalar, kesme ve düzeltme işaretleri; `okunus`, `core/local-tts/engine.js`), kısa parçalara bölünür ve 12 adımda üretilir. Hız, kayıt esnetilerek değil üretirken uygulanır; her hız ayrı kaydedilir. Bulut sesinde hız çalarken ayarlanır, bu yüzden 1 dışındaki hız sesi pürüzlendirebilir. Bulut sesi seminer sırasında alınamazsa ve bilgisayardaki ses indirilmişse o kullanılır; cihaz sesine en son düşülür. Onay ekranındaki *Slaytların sesini dinle* listesinde beğenilmeyen slaytın sesi yeniden üretilir.
+
 **Faaliyet raporu:** Kapanış ekranındaki *Faaliyet raporu* düğmesi ve *Seminer kayıtları* listesindeki *Önizleme*, kurumun tek sayfalık rapor formatını (ölçüler ve başlık kurumun kendi formundan) doldurulmuş olarak açar. Faaliyet adı, katılımcı sayısı ve tarih kayıttan gelir. Açıklama hazır konularda yazılıdır, yeni PDF’lerde paketle birlikte yapay zekâ yazar; video, tartışma ve sorular yalnızca gerçekten yapıldıysa eklenir. İl ve ilçe listeden seçilir (81 il, 973 ilçe), son seçim hatırlanır. Dört fotoğrafı kullanıcı koyar. Bütün yazılar kâğıdın üstünde düzeltilebilir. Kâğıt PDF olarak kaydedilir ya da yazdırılır. Fotoğraflar `rapor` klasöründe, yalnızca bu bilgisayarda durur, hiçbir yere gönderilmez; kayıt silinince onlar da silinir. (`renderer/host-rapor.js`)
 
 **Kurallar yeni PDF’lerde de aynıdır:** Hazır konulardaki bütün kurallar (kaynağın sesi, kaynak anmama, “quiz” yerine “soru”, dinleyiciyi hocaya yönlendirmeme, dışarıda bırakılanlar, soru sayısı ve biçimi, eşitlik bozma cümleleri) yeni PDF’ten hazırlanan paketlere de uygulanır: istemde yazar, paket kaydedilmeden otomatik denetlenir, uymayan yer yeniden yazdırılır. Görseller, takım yarışması, salon modu, özet, kayıt ve soru kapısı her dönemde aynı çalışır.
@@ -82,12 +92,12 @@ GitHub’a tarayıcıdan yüklerken dikkat: depo **Özel (Private)** olmalı (i�
 
 ```
 npm install --no-save playwright      # bir kez
-node test/e2e/run.js                  # A–W senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla, U: görseller, özet, kayıt, faaliyet raporu, V: salon modu ve yarışma, W: çalışan modeli bulma ve kuyruk)
+node test/e2e/run.js                  # A–X senaryolarının hepsi (O: sistem kontrolü ve seminere hazırla, U: görseller, özet, kayıt, faaliyet raporu, V: salon modu ve yarışma, W: çalışan modeli bulma ve kuyruk, X: menü, dönemler, toplu rapor, hazırlık kontrolü, afiş, açılış geçişi)
 node test/e2e/run.js A,B,N            # seçilen senaryolar
 SEMINER_TEST_PDF=/yol/takvim.pdf node test/e2e/run.js   # I senaryosu (yeni dönem sihirbazı) gerçek bir dönem PDF’i ister; verilmezse atlanır
 ```
 
-Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-salon.js`, `host-rapor.js`, `host-look.js`, `host-diag.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz. `tools/make-seed.js` pilot sürümün hazır paketlerini tohum klasörüne kopyalar (kaynak klasör komut satırında verilir).
+Sayfa (`renderer/index.html`, `renderer/app.js`) pilot sayfadan `tools/make-renderer.py` ile üretilir: girdi `pilot/` klasörüdür, çıktı `renderer/`. `host-shim.js`, `host-speech.js`, `host-prep.js`, `host-salon.js`, `host-rapor.js`, `host-look.js`, `host-diag.js`, `host-menu.js` ve `hostui.*` elle yazılmıştır ve üretimde dokunulmaz.
 
 ## Dağıtmadan önce yapılacaklar
 

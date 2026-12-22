@@ -72,7 +72,7 @@ async function look(T) {
     ok('R klavye ile de seçilir, odak kaybolmaz', await p.evaluate(() => document.activeElement && document.activeElement.value === 'bozkir'));
     await p.check('input[name=hx-mode][value=dark]'); await p.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
     ok('R koyu görünüm', (await cur(p)).bg === TH.tokens({ theme: 'bozkir' }, true).bg);
-    await pick(p, 'turkuaz'); await p.click('#hx-lookclose'); await p.reload(); await p.waitForSelector('.wkc');
+    await pick(p, 'turkuaz'); await p.click('#hx-close'); await p.reload(); await p.waitForSelector('.wkc');
     ok('R yeniden açılışta düzen ve koyu görünüm hatırlanır; ilk boyama da doğru', (await cur(p)).hd === TH.tokens({ theme: 'turkuaz' }, true).hd && w.core.settings.get().look.mode === 'dark');
     // kendi renkleri
     await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-look-open'); await p.waitForSelector('#hx-look[open]'); await p.check('input[name=hx-mode][value=light]'); await pick(p, 'ozel');
@@ -96,19 +96,19 @@ async function look(T) {
     ok('R “masaüstü simgesi olarak da kullan” kutusu logo varken görünür ve işaretli', await p.isVisible('#hx-icrow') && await p.isChecked('#hx-icon'));
     await p.setInputFiles('#hx-logofile', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('resim değil') }); await waitTxt(p, '#hx-lookst', 'resim olarak açılamadı');
     ok('R bozuk dosya anlaşılır mesaj verir, eski logo kalır', w.core.api.logoGet().length > 100 && (await p.getAttribute('#hx-logo', 'class')) === 'hx-own');
-    await p.click('#hx-lookclose'); await p.reload(); await p.waitForSelector('#hx-logo.hx-own');
+    await p.click('#hx-close'); await p.reload(); await p.waitForSelector('#hx-logo.hx-own');
     ok('R logo ve ad yeniden açılışta duruyor', (await txt(p, '#hx-org')) === 'Örnek <b>Şube</b>');
     await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-look-open'); await p.waitForSelector('#hx-look[open]'); await p.click('#hx-logodel'); await waitTxt(p, '#hx-lookst', 'kaldırıldı');
     await p.click('#hx-lookreset'); await waitTxt(p, '#hx-lookst', 'başa döndü');
     ok('R logo kaldırılır, renkler başa döner, ad korunur', /simge\.png$/.test(await p.evaluate(() => document.getElementById('hx-logo').src)) && (await cur(p)).hd === L0.hd && w.core.settings.get().look.org !== '');
-    await p.click('#hx-lookclose');
+    await p.click('#hx-close');
     // sistem koyuysa ve seçim “bilgisayara uy” ise koyu açılır
     await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
     ok('R bilgisayar koyuya geçince program da geçer', (await cur(p)).bg === TH.tokens({ theme: 'ocaklar' }, true).bg);
     await p.emulateMedia({ colorScheme: 'light' });
     // dar pencere: taşma yok
     await p.setViewportSize({ width: 900, height: 620 }); await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-look-open'); await p.waitForSelector('#hx-look[open]');
-    ok('R en küçük pencerede yatay taşma yok', await p.evaluate(() => { const f = document.querySelector('#hx-look .hx-form'); return document.documentElement.scrollWidth <= innerWidth && f.scrollWidth <= f.clientWidth; }));
+    ok('R en küçük pencerede yatay taşma yok', await p.evaluate(() => { const f = document.querySelector('#hx-panes'); return document.documentElement.scrollWidth <= innerWidth && f.scrollWidth <= f.clientWidth; }));
     ok('R CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0, await p.evaluate(() => window.__csp));
   } finally { await c.close(); await w.close(); }
 }

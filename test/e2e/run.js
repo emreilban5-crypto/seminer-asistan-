@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const { startWorld, HOST_INIT, sleep } = require('./world');
 const fake = require('./fakeai');
 
-const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S,U,V,W').split(',');
+const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S,U,V,W,X').split(',');
 const PDF = process.env.SEMINER_TEST_PDF || path.join(__dirname, '..', 'fixtures', 'takvim.pdf');
 const KEY = 'sk-test-ABCDEFGH12345';
 const results = [];

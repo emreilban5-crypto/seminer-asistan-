@@ -66,6 +66,13 @@ function createStore({ dir }) {
     },
     // Yalnızca kullanıcının listeden sildiği kayıtlar için.
     del(p) { const { coll, id } = parsePath(p); try { fs.unlinkSync(file(coll, id)); } catch (e) { if (e.code !== 'ENOENT') throw e; } notify(coll); return true; },
+    // Yalnızca kimlikler (belgeler okunmaz)
+    ids(coll) {
+      if (!COLL.test(coll)) throw fail('invalid_argument', 'Geçersiz koleksiyon.');
+      let l = []; try { l = fs.readdirSync(path.join(dir, coll)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      return l.filter((n) => n.endsWith('.json')).map((n) => unsafeName(n.slice(0, -5))).sort();
+    },
+    touch(coll) { notify(coll); },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
   };
 }

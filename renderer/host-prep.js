@@ -47,8 +47,10 @@
     var key = el('button', { type: 'button', id: 'hx-pkey' }, 'Ayarları aç');
     [go, stop, sel, del, key].forEach(function (b) { row.appendChild(b); });
     var note = el('p', { 'class': 'mu hx-pn' }, 'Anlatımın tamamı (slaytlar, sorular ve açıklamalar) doğal sesle şimdiden üretilip bu bilgisayara kaydedilir. Seminer sırasında beklemek ve internete bağlı olmak gerekmez; aynı ses için ikinci kez ücret çıkmaz. Hazırlık, Ayarlar’daki ses ve konuşma modeli için yapılır; seminerde “Ses” listesinden “Doğal ses” seçili olmalıdır. Google sesi seçiliyse metin Google’a gönderilir ve kullanım ücretlendirilebilir; bilgisayardaki ses ücretsizdir.');
-    [h, st, bar, warn, row, note].forEach(function (x) { box.appendChild(x); });
-    return { box: box, st: st, bar: bar, warn: warn, go: go, stop: stop, sel: sel, del: del, key: key };
+    var lis = el('details', { id: 'hx-psl' }); lis.appendChild(el('summary', null, 'Slaytların sesini dinle, beğenmediğini yenile'));
+    lis.appendChild(el('p', { 'class': 'mu' }, 'Bir kelime yuvarlanıyor ya da robot gibi çıkıyorsa “Yeniden üret”e basın; ses baştan üretilip kaydedilir.')); lis.appendChild(el('ul', { 'class': 'hx-psu' }));
+    [h, st, bar, warn, row, lis, note].forEach(function (x) { box.appendChild(x); });
+    return { lis: lis, box: box, st: st, bar: bar, warn: warn, go: go, stop: stop, sel: sel, del: del, key: key };
   }
 
   function cloudSelected() { var s = document.getElementById('vsel'); return !!s && s.value === CLOUD; }
@@ -80,9 +82,10 @@
   async function refresh(id) {
     var v = views[id]; if (!v) return;
     try {
-      var s = await call('settingsGet'), r = await call('ttsHave', [v.plan]);
+      var s = await call('settingsGet'), r = await call('ttsHave', [v.plan, HX.rate()]);
       var have = r.have.filter(Boolean).length;
       v.data = { have: have, total: v.plan.length, bytes: r.bytes, chars: v.plan.reduce(function (n, t) { return n + t.length; }, 0), ms: r.ms, hasKey: s.settings.voice.engine === 'local' ? (await call('localTtsStatus')).installed : !!s.hasKey.gemini };
+      var no = document.getElementById('rtn'); if (no) no.textContent = s.settings.voice.engine === 'gemini' && cloudSelected() && HX.rate() !== 1 ? 'Google sesinde 1,00 dışındaki hız kelimeleri dağıtabilir; en temiz ses doğal hızdadır.' : '';
     } catch (e) { v.data = { have: 0, total: v.plan.length, bytes: 0, chars: 0, hasKey: false }; v.warn.textContent = (e && e.message) || 'Durum okunamadı.'; }
     paint(id);
   }
@@ -91,7 +94,8 @@
   async function start(id) {
     var v = views[id]; if (!v || (jobs[id] && jobs[id].running)) return;
     var have;
-    try { have = (await call('ttsHave', [v.plan])).have; } catch (e) { jobs[id] = { running: false, err: e, done: 0, total: v.plan.length }; paint(id); return; }
+    var hz = HX.rate();
+    try { have = (await call('ttsHave', [v.plan, hz])).have; } catch (e) { jobs[id] = { running: false, err: e, done: 0, total: v.plan.length }; paint(id); return; }
     var queue = [], done = 0;
     v.plan.forEach(function (t, i) { if (have[i]) done++; else queue.push(t); });
     var job = jobs[id] = { running: true, stop: false, done: done, total: v.plan.length, err: null, note: '' };
@@ -100,7 +104,7 @@
       while (!job.stop && queue.length) {
         var t = queue.shift(), tries = 0;
         for (;;) {
-          try { await call('ttsSpeak', [{ text: t, cacheOnly: true }]); job.done++; paint(id); break; }
+          try { await call('ttsSpeak', [{ text: t, cacheOnly: true, rate: hz }]); job.done++; paint(id); break; }
           catch (e) {
             if (job.stop) { queue.unshift(t); break; }
             if (e && e.code === 'rate_limited' && tries < 4) {
@@ -117,6 +121,31 @@
     await refresh(id);
   }
 
+  // Slayt slayt dinleme ve yenileme
+  function slideList(v, slides, id) {
+    var ul = v.lis.querySelector('ul'), L = (slides || []).filter(function (s) { return s && s.t && s.n; });
+    v.lis.ontoggle = function () {
+      if (!v.lis.open || ul.firstChild) return;
+      L.forEach(function (s, i) {
+        var li = el('li'), t = el('span', null, (i + 1) + '. ' + s.t), a = el('button', { type: 'button', 'data-is': 'dinle' }, 'Dinle'), b = el('button', { type: 'button', 'data-is': 'yenile' }, 'Yeniden üret'), o = el('small', { role: 'status' });
+        [t, a, b, o].forEach(function (x) { li.appendChild(x); }); ul.appendChild(li);
+        a.onclick = async function () {
+          var T = HX.makeTts(); if (a.dataset.on) { T.stop(); return; }
+          T.stop(); a.dataset.on = '1'; a.textContent = 'Durdur'; o.textContent = 'Hazırlanıyor…';
+          var p = T.speak(HX.pageChunks(s.n, 1500).map(function (x) { return { text: x }; }), { rate: HX.rate() }); o.textContent = '';
+          try { await p; } catch (e) { if (!e || e.code !== 'stopped') o.textContent = (e && e.message) || 'Ses çalınamadı.'; }
+          delete a.dataset.on; a.textContent = 'Dinle';
+        };
+        b.onclick = async function () {
+          var P = HX.ttsPlan([s.n]), hz = HX.rate(); HX.makeTts().stop(); b.disabled = true;
+          try { for (var k = 0; k < P.length; k++) { o.textContent = 'Üretiliyor ' + (k + 1) + '/' + P.length + '…'; await call('ttsSpeak', [{ text: P[k], cacheOnly: true, again: true, rate: hz }]); } HX.clipsClear(); o.textContent = 'Yenilendi, dinleyin.'; refresh(id); }
+          catch (e) { o.textContent = (e && e.message) || 'Üretilemedi.'; }
+          b.disabled = false;
+        };
+      });
+    };
+  }
+
   HX.approveHook = function (ctx) {
     var box = ctx && ctx.box; if (!box) return;
     var id = String(ctx.id), plan = [];
@@ -125,16 +154,19 @@
     var v = build(box); v.plan = plan; v.data = null;
     views[id] = v;
     v.go.onclick = function () { start(id); };
+    slideList(v, ctx.slides, id);
     v.stop.onclick = function () { if (jobs[id]) { jobs[id].stop = true; paint(id); } };
-    v.key.onclick = function () { if (HX.openSettings) HX.openSettings(); };
+    v.key.onclick = function () { if (HX.openSettings) HX.openSettings('hx-nav-ses'); };
     v.sel.onclick = function () { var s = document.getElementById('vsel'); if (s) { s.value = CLOUD; s.dispatchEvent(new Event('change')); } paint(id); };
     v.del.onclick = async function () {
       if (v.del.dataset.arm !== '1') { v.del.dataset.arm = '1'; v.del.textContent = 'Emin misiniz? Sil'; setTimeout(function () { v.del.dataset.arm = ''; v.del.textContent = 'Bu seminerin seslerini sil'; }, 4000); return; }
       v.del.dataset.arm = ''; v.del.textContent = 'Bu seminerin seslerini sil';
-      try { await call('ttsCacheDrop', [v.plan]); } catch (e) { /* durum yenilenince görünür */ }
+      try { await call('ttsCacheDrop', [v.plan, HX.rate()]); } catch (e) { /* durum yenilenince görünür */ }
       await refresh(id);
     };
     var vs = document.getElementById('vsel'); if (vs) vs.addEventListener('change', function () { paint(id); });
+    var hz = document.getElementById('rt'); if (hz) hz.addEventListener('change', function () { refresh(id); });  // bilgisayardaki ses hıza göre yeniden üretilir
+    HX.prepState = function () { var d = v.data; return d ? { have: d.have, total: d.total } : null; };
     paint(id);        // henüz veri yok: boş görünüm yerine kısa bir bekleme yazısı
     v.st.textContent = 'Durum okunuyor…';
     refresh(id);

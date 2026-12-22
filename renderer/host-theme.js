@@ -101,6 +101,8 @@
     W = win; mq = W.matchMedia ? W.matchMedia('(prefers-color-scheme: dark)') : null;
     var l = null; try { l = JSON.parse(W.localStorage.getItem('hx:look')); } catch (e) { l = null; }
     cur = norm(l); paint();
+    // Açılış geçişi: ilk boyamada takvim görünüp kaybolmasın diye ekran baştan örtülür (geçişi host-menu.js oynatır). Pencere başına bir kez.
+    try { if (!W.__acilisYok && W.localStorage.getItem('hx:acilis') !== '0' && !W.sessionStorage.getItem('hx:acildi')) { W.document.documentElement.classList.add('hx-ilk'); W.sessionStorage.setItem('hx:acildi', '1'); } } catch (e) { /* geçişsiz açılır */ }
     if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (cur.mode === 'system') paint(); });
   }
   return { KEYS: KEYS, THEMES: THEMES, IDS: IDS, MODES: MODES, HEX: HEX, DEFAULT: DEFAULT, contrast: contrast, tokens: tokens, norm: norm, apply: apply, start: start, dark: function () { return isDark(cur); } };

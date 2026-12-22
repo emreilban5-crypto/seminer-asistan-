@@ -57,9 +57,10 @@ module.exports = async function (T) {
 
     // ---- O1: anahtar yokken sistem kontrolü ----
     await sec('O1', async () => {
-      ok('O1 üst şeritte yalnızca Ayarlar var; sağlayıcı bilgisi yazmıyor', (await p.$$('#hx-bar .hx-top button')).length === 1 && !/yapay|gemini|openai|anahtar/i.test(await p.evaluate(() => document.querySelector('.hx-top').innerText)));
+      ok('O1 üst menü: Takvim, Kayıtlar ve raporlar, Dönemler, Ayarlar; sağlayıcı bilgisi yazmıyor', (await p.$$eval('#hx-bar .hx-top button', (l) => l.map((x) => x.textContent).join('|'))) === 'Takvim|Kayıtlar ve raporlar|Dönemler|Ayarlar' && !/yapay|gemini|openai|anahtar/i.test(await p.evaluate(() => document.querySelector('.hx-top').innerText)));
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
-      ok('O1 Ayarlar’ın başında “Salon modu”, “Renkler ve logo” ve “Sistem kontrolü” var', (await p.$$eval('#hx-quick button b', (l) => l.map((x) => x.textContent))).join('|') === 'Salon modu|Renkler ve logo|Sistem kontrolü');
+      ok('O1 Ayarlar yedi bölümlü menüyle açılır, tek seferde tek bölüm görünür', (await p.$$eval('#hx-nav button', (l) => l.map((x) => x.textContent))).join('|') === 'Yapay zekâ|Ses|Video|Salon modu|Renkler ve logo|Sistem kontrolü|Gizlilik ve sürüm' && await p.evaluate(() => [...document.querySelectorAll('.hx-pane')].filter((x) => !x.hidden).length === 1));
+      await p.focus('#hx-nav-ai'); await p.keyboard.press('ArrowDown'); ok('O1 bölümler ok tuşlarıyla gezilir', await p.evaluate(() => document.activeElement.id === 'hx-nav-ses' && !document.getElementById('hx-p-ses').hidden && document.getElementById('hx-p-ai').hidden));
       await p.click('#hx-close');
       ok('O1 pencere kendiliğinden açılmıyor', await p.evaluate(() => !document.querySelector('#hx-sys[open]')));
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-sys-open'); await p.waitForSelector('#hx-sys[open]');
@@ -82,7 +83,7 @@ module.exports = async function (T) {
       const rep1 = await p.inputValue('#hx-sys-rep');
       ok('O1 rapor: başlık, her satır, özet', /^Seminer Asistanı sistem raporu/.test(rep1) && /\[✗\] API anahtarları — Sorun/.test(rep1) && /\[–\] Doğal ses \(isteğe bağlı\) — Atlandı/.test(rep1) && /Özet: \d+ tamam, 0 uyarı, 1 sorun, 5 atlandı\./.test(rep1) && rep1.split('\n').filter((l) => /^\[/.test(l)).length === 14, rep1);
       ok('O1 CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0, await p.evaluate(() => window.__csp));
-      await p.click('#hx-sys-close'); await p.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
+      await p.click('#hx-close'); await p.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
       ok('O1 pencere kapandı', true);
     });
 
@@ -116,7 +117,7 @@ module.exports = async function (T) {
       ok('O3 ayarlarda “Sistem kontrolü” düğmesi görünür', await vis(p, '#hx-sys-open'));
       ok('O3 ayarlarda “Hazırlanan sesler (önbellek)” bölümü var; ses yokken silme düğmesi kapalı', /Hazırlanan sesler/.test(await txt(p, '#hx-cache')) && /Kayıtlı ses yok\./.test(await txt(p, '#hx-cinfo')) && await p.isDisabled('#hx-cclear'), await txt(p, '#hx-cinfo'));
       await p.click('#hx-sys-open'); await p.waitForSelector('#hx-sys[open]');
-      ok('O3 kısayol ayar penceresini kapatıp sistem kontrolünü açtı', await p.evaluate(() => !document.querySelector('#hx-dlg[open]')));
+      ok('O3 sistem kontrolü Ayarlar’ın içinde açılır', await p.evaluate(() => !!document.querySelector('#hx-dlg[open] #hx-sys[open]')));
       w.ai.delay = 250;
       await p.click('#hx-sys-run');
       await p.waitForFunction(() => /Kontrol ediliyor… \(\d+\/14\)/.test(document.getElementById('hx-sys-sum').textContent) && !!document.querySelector('#hx-sys-list .hx-c-run'), null, { timeout: 15000 });
@@ -170,7 +171,7 @@ module.exports = async function (T) {
       ok('O3 Türkçe ses yok, mikrofon yok, tercihler saklanamıyor: üç uyarı; çekirdek satırlar etkilenmedi', s5.speech === 'warn' && s5.devices === 'warn' && s5.prefs === 'warn' && ['app', 'disk', 'content', 'keys', 'net', 'text', 'models', 'search', 'stt', 'tts', 'video'].every((k) => s5[k] === 'ok'), s5);
       ok('O3 bu uyarılar yol gösteriyor (bulut sesi, mikrofon takma, yazarak sorma)', /Türkçe cihaz sesi bulunamadı.*Windows.*Bulut sesi/.test(d5.speech) && /Mikrofon bulunamadı.*yazarak/.test(d5.devices) && /Tercihler saklanamıyor/.test(d5.prefs), d5);
       await p.evaluate(() => window.__restore());
-      await p.click('#hx-sys-close'); await p.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
+      await p.click('#hx-close'); await p.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
     });
 
     // ---- O4: mikrofon ve hoparlör denemesi (sahte ses aygıtlarıyla) ----
@@ -188,7 +189,7 @@ module.exports = async function (T) {
       // pencere denemenin ortasında kapatılırsa mikrofon hemen kapanır
       await pm.click('#hx-sys-mic');
       await pm.waitForFunction(() => /Dinleniyor — konuşun/.test(document.getElementById('hx-sys-aud').textContent), null, { timeout: 10000 });
-      await pm.click('#hx-sys-close'); await pm.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
+      await pm.click('#hx-close'); await pm.waitForFunction(() => !document.querySelector('#hx-sys[open]'));
       ok('O4 pencere ortada kapatılınca mikrofon kapandı (izler durdu)', await pm.waitForFunction(() => window.__streams.length === 2 && window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended')), null, { timeout: 3000 }).then(() => true, () => false));
       await pm.click('#hx-open'); await pm.waitForSelector('#hx-dlg[open]'); await pm.click('#hx-sys-open'); await pm.waitForSelector('#hx-sys[open]');
       ok('O4 yeniden açılınca “Mikrofonu dene” açık, eski gösterge temiz', !(await pm.isDisabled('#hx-sys-mic')) && (await txt(pm, '#hx-sys-aud')) === '', await txt(pm, '#hx-sys-aud'));
@@ -243,7 +244,7 @@ module.exports = async function (T) {
       ok('O5 seçilen bulut sesi yenilemeden sonra da seçili (tercih saklı)', (await p.inputValue('#vsel')) === '__claude__' && (await txt(p, '#hx-prep .hx-pw')) === '', await p.inputValue('#vsel'));
       // ayarlarda ses değişince eski dosyalar o sese ait olmadığı için durum “hazır değil”e döner
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
-      await p.selectOption('#hx-voice', 'Puck'); await waitTxt(p, '#hx-vstate', 'Ses kaydedildi: Puck');
+      await p.click('#hx-nav-ses'); await p.selectOption('#hx-voice', 'Puck'); await waitTxt(p, '#hx-vstate', 'Ses kaydedildi: Puck');
       await waitPs(p, '^Hazır değil: ' + N);
       ok('O5 ses Kore → Puck olunca durum “Hazır değil” (hazır sesler Kore’ye ait; dosyalar silinmedi)', files().length === N && (await vis(p, '#hx-pgo')), files().length);
       await p.selectOption('#hx-voice', 'Kore'); await waitTxt(p, '#hx-vstate', 'Ses kaydedildi: Kore'); await waitPs(p, '^Hazır: ' + N);
@@ -386,7 +387,7 @@ module.exports = async function (T) {
       await w.core.api.keySet('gemini', GKEY);
       await openApproval(p); await waitPs(p, '^Hazır: ' + N);
       const n = files().length;
-      await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
+      await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-nav-ses'); 
       await p.waitForFunction(() => /ses dosyası ·/.test(document.getElementById('hx-cinfo').textContent), null, { timeout: 8000 });
       ok('O8 ayarlarda ses önbelleği: dosya sayısı ve boyut yazar; silme düğmesi açık', new RegExp('^' + n + ' ses dosyası · [\\d.]+ MB$').test(await txt(p, '#hx-cinfo')) && !(await p.isDisabled('#hx-cclear')), [n, await txt(p, '#hx-cinfo')]);
       await p.click('#hx-cclear');
@@ -395,7 +396,7 @@ module.exports = async function (T) {
       ok('O8 ikinci basışta tüm hazır sesler silindi; kaç dosya silindiği yazar', files().length === 0 && (await txt(p, '#hx-cinfo')) === n + ' ses dosyası silindi.', [files().length, await txt(p, '#hx-cinfo')]);
       await waitPs(p, '^Hazır değil: ' + N);
       ok('O8 arkadaki onay ekranı da yenilendi: “Hazır değil”, “Şimdi hazırla” geri geldi', await vis(p, '#hx-pgo'));
-      await closeSettings(p); await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
+      await closeSettings(p); await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); ok('O8 Ayarlar en son bakılan bölümle açılır', await p.isVisible('#hx-cache'));
       await p.waitForFunction(() => /Kayıtlı ses yok\./.test(document.getElementById('hx-cinfo').textContent), null, { timeout: 8000 });
       ok('O8 pencere yeniden açılınca “Kayıtlı ses yok.”; silme düğmesi kapalı', await p.isDisabled('#hx-cclear'));
       await closeSettings(p);

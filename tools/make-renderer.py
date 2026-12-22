@@ -85,7 +85,7 @@ rep('{webSearch:true,cache:false}).then(function(a){return window.__hx', '{webSe
 rep('$("#vf").onclick=vfind;', '$("#vf").onclick=vfind;$("#vf").insertAdjacentHTML("afterend",\' <a id="hx-yts" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=\'+encodeURIComponent(CT.t)+\'">YouTube’da kendim arayayım</a>\');')
 
 # --- 6b. Onay ekranına “Sesleri önceden hazırla” bloğu (host-prep.js doldurur) ---
-rep('value="\'+RATE+\'"></label></div>\';', 'value="\'+RATE+\'"></label></div><div id="hx-prep"></div>\';')
+rep('</button></div><p class="mu" id="rtn"></p>\';', '</button></div><p class="mu" id="rtn"></p><div id="hx-prep"></div>\';')
 rep('$("#app").innerHTML=h;vs=$("#vsel");loadV();if(cands.length)showCands();',
     '$("#app").innerHTML=h;vs=$("#vsel");loadV();if(cands.length)showCands();'
     'var hp=function(){hk("approveHook",{id:id,title:T.t,slides:hk("withExtra",S)||S,box:$("#hx-prep")})};hp();'
@@ -97,7 +97,7 @@ if len(ms) != 1:
     sys.exit(f'HATA: {len(ms)} sade <script> bulundu')
 js = ms[0].group(1)
 tags = ('<script src="host-shim.js"></script>\n<script src="host-speech.js"></script>\n<script src="host-prep.js"></script>\n<script src="host-salon.js"></script>\n<script src="host-rapor.js"></script>\n'
-        '<script src="app.js"></script>\n<script src="hostui.js"></script>\n<script src="host-look.js"></script>\n<script src="host-diag.js"></script>')
+        '<script src="app.js"></script>\n<script src="hostui.js"></script>\n<script src="host-look.js"></script>\n<script src="host-diag.js"></script>\n<script src="host-menu.js"></script>')
 src = src[:ms[0].start()] + tags + src[ms[0].end():]
 
 # --- 8. Tam belge ---

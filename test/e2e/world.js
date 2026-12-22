@@ -15,6 +15,7 @@ const oaMsg = (text) => ({ id: 'resp_t', status: 'completed', output: [{ type: '
 // Tarayıcıda window.host yerine geçer: aynı sözleşme (rpc zarfı, onDbChange, openExternal).
 const HOST_INIT = () => {
   const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  if (!window.__acilisGoster) window.__acilisYok = true;  // açılış geçişi yalnızca kendi senaryosunda oynar
   window.__opened = []; window.__csp = [];
   document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
   window.host = {

@@ -81,7 +81,7 @@ function createLocalTts({ dir, fetchImpl, childPath, base, idleMs, jobMs }) {
     c.on('error', gone); c.on('exit', gone);
     return c;
   }
-  async function speak(text, voice) {
+  async function speak(text, voice, speed) {
     if (!installed()) throw err('no_model', 'Bilgisayarda çalışan ses henüz indirilmemiş. Ayarlar’dan indirin ya da cihaz sesini seçin.');
     const c = getChild(), id = ++seq;
     clearTimeout(idle);
@@ -89,7 +89,7 @@ function createLocalTts({ dir, fetchImpl, childPath, base, idleMs, jobMs }) {
       return await new Promise((res, rej) => {
         const t = setTimeout(() => { wait.delete(id); rej(err('timeout', 'Ses zamanında üretilemedi; bilgisayar yavaş kalmış olabilir.')); if (child === c) stop(); }, jobMs || 240000);
         wait.set(id, { res, rej, t, c });
-        c.send({ id, dir, text, voice, opts: { steps: 8, speed: 1.0 } }, (e) => { if (e) { wait.delete(id); clearTimeout(t); rej(err('local_tts', 'Bilgisayardaki yapay zekâ sesi başlatılamadı.', String(e.message))); } });
+        c.send({ id, dir, text, voice, opts: { steps: 12, speed: speed || 1 } }, (e) => { if (e) { wait.delete(id); clearTimeout(t); rej(err('local_tts', 'Bilgisayardaki yapay zekâ sesi başlatılamadı.', String(e.message))); } });
       });
     } finally { if (!wait.size) { idle = setTimeout(stop, idleMs || 180000); if (idle.unref) idle.unref(); } }  // boşta belleği bırak
   }

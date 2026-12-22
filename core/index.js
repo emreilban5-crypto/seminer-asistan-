@@ -12,6 +12,7 @@ const { createImages } = require('./images');
 const { createTtsCache } = require('./tts-cache');
 const { createLocalTts, RATE: LOCAL_RATE } = require('./local-tts');
 const { createDiag } = require('./diag');
+const { createDonem } = require('./donem');
 
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 
@@ -34,6 +35,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
   const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl });
   const fotolar = createImages({ dir: path.join(dataDir, 'rapor'), store, coll: 'rapor' });  // faaliyet raporu fotoğrafları: yalnızca bu bilgisayarda
   const raporNo = (id, key) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id) || (key !== undefined && !/^[1-4]$/.test(String(key)))) throw Object.assign(new Error('Geçersiz rapor.'), { code: 'bad_request' }); };
+  const donem = createDonem({ store, images, fotolar });
   const runtime = {};  // yerel sunucu açılınca ana süreç doldurur: {port, preferred}
 
   // Hazır paketleri (tohum) ilk açılışta ve sürüm güncellenince yazar; kullanıcının değiştirdiği paketlere dokunmaz.
@@ -137,20 +139,20 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     ttsSpeak: (p) => {
       const q = p || {};
       if (typeof q.text !== 'string') return Promise.reject(Object.assign(new Error('Geçersiz istek.'), { code: 'bad_request' }));
-      return ai.speak({ text: q.text, voice: typeof q.voice === 'string' ? q.voice : undefined, cacheOnly: !!q.cacheOnly });
+      return ai.speak({ text: q.text, voice: typeof q.voice === 'string' ? q.voice : undefined, cacheOnly: !!q.cacheOnly, speed: q.rate, again: !!q.again });
     },
     // Hangi parçalar diskte hazır? (geçerli ses ve model için) → {have:[bool], bytes}
-    ttsHave: (texts) => {
+    ttsHave: (texts, rate) => {
       const l = clipList(texts);
       let bytes = 0;
-      const have = l.map((t) => { try { const k = ai.ttsKey(t); const n = ttsCache.has(k) ? ttsCache.size(k) : 0; bytes += n; return n > 0; } catch (e) { return false; } });
+      const have = l.map((t) => { try { const k = ai.ttsKey(t, undefined, rate); const n = ttsCache.has(k) ? ttsCache.size(k) : 0; bytes += n; return n > 0; } catch (e) { return false; } });
       return { have, bytes, ms: Math.round(bytes / (settings.get().voice.engine === 'local' ? LOCAL_RATE * 2 / 1000 : 48)) };
     },
     ttsCacheInfo: () => ttsCache.stats(),
     ttsCacheClear: () => ({ removed: ttsCache.clear() }),
-    ttsCacheDrop: (texts) => {
+    ttsCacheDrop: (texts, rate) => {
       const keys = [];
-      for (const t of clipList(texts)) { try { keys.push(ai.ttsKey(t)); } catch (e) { /* geçersiz metin */ } }
+      for (const t of clipList(texts)) { try { keys.push(ai.ttsKey(t, undefined, rate)); } catch (e) { /* geçersiz metin */ } }
       return { removed: ttsCache.drop(keys) };
     },
     diagList: () => diag.list(),
@@ -199,6 +201,11 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     awake: (on) => { runtime.awake = on === true; return runtime.awake; },  // seminer sürerken ekran kapanmasın (ana süreç uygular)
     // Seminer kaydından tek satır siler (başka koleksiyona dokunmaz)
     kayitSil: (id) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id)) throw Object.assign(new Error('Geçersiz kayıt.'), { code: 'bad_request' }); const r = store.del('kayitlar/' + id); try { fotolar.drop(id); } catch (e) { /* fotoğrafı yoktu */ } return r; },
+    // Dönemler: kapatma, geri açma, kalıcı silme
+    donemOzet: () => donem.ozet(),
+    donemKapat: (tid) => donem.kapat(tid),
+    donemAc: (tid) => donem.ac(String(tid)),
+    donemSil: (tid) => donem.sil(tid),
     // Faaliyet raporunun dört fotoğrafı
     raporGet: (id) => { raporNo(id); return fotolar.get(id); },
     raporKoy: (id, key, dataUrl, cap) => { raporNo(id, key); fotolar.set(id, String(key), dataUrl, cap === 'tam' ? 'tam' : ''); return fotolar.get(id); },

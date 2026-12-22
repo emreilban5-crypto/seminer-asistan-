@@ -149,10 +149,10 @@
 
   // ---------- kâğıt ----------
   var YER = [[47.09, 398.38, 164.47], [298.91, 398.38, 164.47], [47.09, 577.74, 170.48], [298.91, 577.74, 170.48]];
-  function govde(r, s) {
+  function govde(r, s, tek) {  // tek=false: yalnızca basılacak kopya (toplu PDF), yazılar düzenlenmez
     var yatay = [36.05, 129.7, 154.91, 180.36, 205.57, 295.85, 321.3, 346.52, 376.05, 765.27], e = function (n) { return 'style="top:' + n + 'pt"'; };
     var et = function (n, t) { return '<span class="hx-re" ' + e(n + 1.9) + '>' + t + '</span>'; };
-    var al = function (k, y, h, v, tip) { return '<div class="hx-rv' + (k === 'det' ? ' hx-rd' : '') + '" style="top:' + y + 'pt;height:' + h + 'pt"><div id="hx-r-' + k + '"' + (tip ? ' contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="' + tip + '"' : '') + ' data-bos="' + (tip ? 'Buraya yazın' : 'Yukarıdan seçin') + '">' + esc(v) + '</div></div>'; };
+    var al = function (k, y, h, v, tip) { return '<div class="hx-rv' + (k === 'det' ? ' hx-rd' : '') + '" style="top:' + y + 'pt;height:' + h + 'pt"><div' + (tek === false ? ' class="hx-r-' + k + '"' : ' id="hx-r-' + k + '"') + (tip && tek !== false ? ' contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="' + tip + '"' : '') + ' data-bos="' + (tip ? 'Buraya yazın' : 'Yukarıdan seçin') + '">' + esc(v) + '</div></div>'; };
     return '<div class="hx-rk"><img class="hx-rb" src="' + BASLIK + '" alt="Ülkü Ocakları Eğitim ve Kültür Vakfı Ortaöğretim Birimi">' + yatay.map(function (y) { return '<i style="left:31.25pt;top:' + y + 'pt;width:527.9pt;height:.5pt"></i>'; }).join('') +
       '<i style="left:31.25pt;top:36.05pt;width:.5pt;height:729.7pt"></i><i style="left:558.65pt;top:36.05pt;width:.5pt;height:729.7pt"></i><i style="left:177.2pt;top:129.7pt;width:.5pt;height:217.3pt"></i>' +
       et(129.7, 'BAĞLI OLDUĞU İL OCAK:') + et(154.91, 'BAĞLI OLDUĞU İLÇE OCAK') + et(180.36, 'FAALİYET ADI:') + et(205.57, 'FAALİYET DETAYLARI:') + et(295.85, 'KATILIMCI SAYISI:') + et(321.3, 'YAPILDIĞI TARİH:') +
@@ -227,5 +227,21 @@
     await Promise.all([1, 2, 3, 4].map(ciz)); boy(); durum();
     return d;
   }
-  HX.rapor = { ac: ac, aciklama: aciklama, yapilan: yapilan, sablon: sablon, iller: ILLER, metin: RP };
+  // Birden çok seminerin raporu tek PDF: her rapor bir sayfa.
+  async function toplu(ids, ad) {
+    var s = ((await call('settingsGet', [])).settings || {}).rapor || {}, h = '', FO = [], eks = [];
+    for (var i = 0; i < ids.length; i++) {
+      var g = await call('dbGet', ['kayitlar/' + ids[i]]); if (!g || !g.exists) continue; var r = g.data; if (typeof r.det !== 'string') r.det = await aciklama(r.id, r.t);
+      var f = ((await call('raporGet', [ids[i]])) || {}).items || {}, n = [1, 2, 3, 4].filter(function (k) { return !f[k]; }).length; FO.push(f); h += govde(r, s, false);
+      if (n || !(r.il || s.il) || r.n == null) eks.push(gun(r.at) + ' ' + (r.ad || r.t) + ' (' + [n ? (n === 4 ? 'fotoğraf yok' : n + ' fotoğraf eksik') : '', !(r.il || s.il) ? 'il ve ilçe yok' : '', r.n == null ? 'katılımcı sayısı yok' : ''].filter(Boolean).join(', ') + ')');
+    }
+    if (!FO.length) throw new Error('Rapor bulunamadı.');
+    var d = K.paper('hx-raporlar', FO.length + ' faaliyet raporu', h, 'Faaliyet raporlari' + (ad ? ' ' + ad : '')), sh = d.querySelector('.hx-sheet'); sh.classList.add('hx-raporluk', 'hx-toplu');
+    var R = sh.querySelectorAll('.hx-rk');
+    for (var j = 0; j < FO.length; j++) for (var k = 1; k <= 4; k++) if (FO[j][k]) { var u = ''; try { u = await K.url(FO[j][k].f, 'raporDosya'); } catch (e) { u = ''; } if (u) R[j].querySelector('.hx-rf[data-k="' + k + '"]').innerHTML = '<img src="' + esc(u) + '" alt=""' + (FO[j][k].cap === 'tam' ? ' class="hx-tam"' : '') + '>'; }
+    [].forEach.call(R, function (x) { sigdir(x.querySelector('.hx-r-ad'), 12, 8); sigdir(x.querySelector('.hx-r-det'), 12, 8); });
+    d.querySelector('.hx-kst').textContent = eks.length ? 'Eksikleri olan raporlar: ' + eks.join('; ') + '. Kayıtlardaki “Önizleme”den tamamlayabilirsiniz.' : 'Raporların hepsi tamam.';
+    return d;
+  }
+  HX.rapor = { ac: ac, toplu: toplu, aciklama: aciklama, yapilan: yapilan, sablon: sablon, iller: ILLER, metin: RP };
 })();

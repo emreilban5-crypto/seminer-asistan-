@@ -92,42 +92,41 @@
   var sdlg = null;
   function natural() { try { return (JSON.parse(localStorage.getItem('sem:pref')) || {}).vo === '__claude__'; } catch (e) { return false; } }
   function buildSl() {
-    sdlg = document.createElement('dialog'); sdlg.id = 'hx-sl'; sdlg.setAttribute('aria-labelledby', 'hx-slh');
-    sdlg.innerHTML = '<form class="hx-form" method="dialog"><h2 id="hx-slh">Salon modu</h2><p class="mu">Tam ekran ve perdeden okunacak büyük yazı; Ayarlar düğmesi gizlenir, ses salona göre güçlenir. Seminer sırasında “Salon modu” düğmesiyle ya da F11 tuşuyla da açılıp kapanır.</p>' +
+    sdlg = document.createElement('div'); sdlg.id = 'hx-sl';
+    sdlg.innerHTML = '<h3>Salon modu</h3><p class="mu">Tam ekran ve perdeden okunacak büyük yazı; Ayarlar düğmesi gizlenir, ses salona göre güçlenir. Seminer sırasında “Salon modu” düğmesiyle ya da F11 tuşuyla da açılıp kapanır.</p>' +
       '<label class="c"><input type="checkbox" id="hx-smod"> <span>Seminerler kendiliğinden salon modunda başlasın</span></label>' +
       '<section><h3>Salon sesi</h3><div role="radiogroup" aria-label="Salon sesi">' + [['Normal', 'Ses olduğu gibi çalar.'], ['Güçlü', 'Daha yüksek ve dolgun; kısık heceler öne çıkar.'], ['Çok güçlü', 'Büyük ya da gürültülü salon için.']].map(function (x, i) { return '<label class="c"><input type="radio" name="hx-ses" value="' + i + '"> <span><b>' + x[0] + '</b> ' + x[1] + '</span></label>'; }).join('') + '</div>' +
       '<div class="row"><button type="button" id="hx-sd0">Normal dinle</button><button type="button" id="hx-sd1" class="m">Salon sesiyle dinle</button></div><p id="hx-sst" class="mu" role="status"></p>' +
       '<p class="mu">Güçlendirme “Doğal ses”te çalışır; cihaz sesini ve videoyu bilgisayarın ya da hoparlörün ses düğmesinden açın. En doğru ayar için seminerden önce salondaki hoparlörle deneyin.</p></section>' +
-      '<section><h3>Tuşlar ve sunum kumandası</h3><ul class="hx-tus"><li><b>İleri, geri:</b> kumandanın düğmeleri ya da sağ ve sol ok</li><li><b>Duraklat, sürdür:</b> boşluk</li><li><b>Salon modunu aç, kapat:</b> F11</li><li><b>Çık:</b> Esc</li></ul></section>' +
-      '<div class="row"><button value="close" class="m" id="hx-slclose">Kapat</button></div></form>';
-    document.body.appendChild(sdlg);
+      '<section><h3>Tuşlar ve sunum kumandası</h3><ul class="hx-tus"><li><b>İleri, geri:</b> kumandanın düğmeleri ya da sağ ve sol ok</li><li><b>Duraklat, sürdür:</b> boşluk</li><li><b>Salon modunu aç, kapat:</b> F11</li><li><b>Çık:</b> Esc</li></ul></section>';
+    return sdlg;
+  }
+  var quiet = function () { trial = 0; if (HX.tts && HX.tts.active()) HX.tts.stop(); }, wired = false;
+  function wireSl() {
     var st = function (t, cls) { var o = $('hx-sst'); o.className = cls || 'mu'; o.textContent = t; };
     var save = async function (p) { try { readSl(await call('settingsSet', [{ salon: p }])); st('Kaydedildi.', 'hx-ok'); } catch (e) { st((e && e.message) || 'Kaydedilemedi.', 'hx-bad'); } paintSl(); slNote(); if (trial) { trial = SL.ses + 1; route(NOW); } };
     $('hx-smod').onchange = function () { save({ start: this.checked }); };
     sdlg.querySelectorAll('input[name=hx-ses]').forEach(function (i) { i.onchange = function () { if (i.checked) save({ ses: +i.value }); }; });
-    var quiet = function () { trial = 0; if (HX.tts && HX.tts.active()) HX.tts.stop(); };
     var listen = function (hall) {
       quiet(); trial = hall ? SL.ses + 1 : 1; var me = trial; st('Hazırlanıyor…');
       HX.makeTts().speak([{ text: 'Merhaba arkadaşlar, bugünkü seminerimize hoş geldiniz. Arka sıradakiler, sesim net geliyor mu?' }]).then(function () { if (trial === me) { trial = 0; st(''); } }, function (e) { if (e && e.code === 'stopped') return; trial = 0; st('Doğal ses çalınamadı. ' + ((e && e.message) || ''), 'hx-bad'); });
       st(hall ? 'Salon sesi çalıyor' + (SL.ses ? '.' : ' (şu an “Normal” seçili).') : 'Normal ses çalıyor.');
     };
     $('hx-sd0').onclick = function () { listen(false); }; $('hx-sd1').onclick = function () { listen(true); };
-    sdlg.addEventListener('close', quiet);
   }
   function paintSl() { if (!sdlg) return; $('hx-smod').checked = SL.start; sdlg.querySelectorAll('input[name=hx-ses]').forEach(function (i) { i.checked = +i.value === SL.ses; }); }
   async function openSl() {
-    if (!sdlg) buildSl(); try { readSl(await call('settingsGet', [])); } catch (e) { /* eldeki değerler */ } paintSl();
+    if (!wired) { wired = true; wireSl(); } try { readSl(await call('settingsGet', [])); } catch (e) { /* eldeki değerler */ } paintSl();
     var o = $('hx-sst'); o.className = 'mu'; o.textContent = natural() ? '' : 'Şu anda cihaz sesi seçili. Salon sesinin çalışması için onay ekranındaki “Ses” listesinden “Doğal ses”i seçin.';
-    if (!sdlg.open) sdlg.showModal();
   }
-  (HX.quick = HX.quick || []).push({ id: 'hx-sl-open', title: 'Salon modu', note: 'Tam ekran, büyük yazı, güçlü ses', open: openSl,
-    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18M4.500 4v10.500h15V4M12 14.500V18M8.500 21 12 18l3.500 3"/><path d="M8 9.500v0M12 8v3M16 7.500v4M10 7v5M14 8.500v2"/></g></svg>' });
+  (HX.quick = HX.quick || []).push({ id: 'hx-sl-open', title: 'Salon modu', build: buildSl, show: openSl, hide: function () { quiet(); },
+    icon: '<path d="M3 4h18M4.500 4v10.500h15V4M12 14.500V18M8.500 21 12 18l3.500 3"/><path d="M8 9.500v0M12 8v3M16 7.500v4M10 7v5M14 8.500v2"/>' });
 
   HX.toolsHtml = function () { return '<button id="hx-sln">' + (on ? 'Salon modundan çık' : 'Salon modu') + '</button>'; };
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.id;
     if (t === 'hx-sln') HX.salon.toggle();
-    if (t === 'hx-log-open') openLog();
+    if (e.target.closest && e.target.closest('#hx-log-open')) openLog();
   });
   // Sunum kumandaları klavye gibi davranır: PageDown/PageUp gönderir.
   document.addEventListener('keydown', function (e) {
@@ -500,25 +499,40 @@
 
   // ---------- seminer kaydı ----------
   var DONE = {};
-  async function rows() { var l = await call('dbList', ['kayitlar']); return l.map(function (x) { return Object.assign({ _: x.id }, x.data); }).filter(function (x) { return x.at && x.t; }).sort(function (a, b) { return b.at - a.at; }); }
+  async function rows() { var l = await call('dbList', ['kayitlar']); return l.map(function (x) { return Object.assign({ _: x.id }, x.data); }).filter(function (x) { return x.at && x.t && !(HX.kapaliDonem && HX.kapaliDonem(x.id)); }).sort(function (a, b) { return b.at - a.at; }); }
   async function loadDone() { try { DONE = {}; (await rows()).forEach(function (r) { if (!DONE[r.id] || DONE[r.id] < r.at) DONE[r.id] = r.at; }); if (HX.ctl) HX.ctl.repaint(); } catch (e) { /* rozetler görünmez */ } }
   HX.doneTag = function (id) { var a = DONE[id]; if (!a) return ''; var t = ''; try { t = new Date(a).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }); } catch (e) { /* tarihsiz */ } return '<span class="tg2 rd hx-yp">Yapıldı' + (t ? ' · ' + esc(t) : '') + '</span>'; };
-  HX.onHome = function (card) { var n = $('dbn'); if (!card || !n) return; n.parentNode.insertBefore(html('<div class="row"><button id="hx-log-open">Seminer kayıtları</button></div>'), n.nextSibling); };
-  async function openLog() {
-    var L = []; try { L = await rows(); } catch (e) { L = []; }
-    var sum = L.reduce(function (n, r) { return n + (r.n || 0); }, 0);
-    var body = head('Seminer kayıtları · ' + day(Date.now())) + '<h1>Yapılan seminerler</h1>' + (L.length ? '<p class="hx-top1">' + L.length + ' seminer, toplam ' + sum + ' katılım</p><table><thead><tr><th>Tarih</th><th>Konu</th><th>Katılan</th><th class="hx-ek">Rapor</th></tr></thead><tbody>' +
-      L.map(function (r) { return '<tr data-id="' + esc(r._) + '"><td>' + esc(day(r.at)) + '</td><td>' + esc(r.ad || r.t) + '</td><td class="hx-sy">' + (r.n == null ? '–' : esc(r.n)) + '</td><td class="hx-ek"><button type="button" class="hx-onz">Önizleme</button> <button type="button" class="hx-sil">Sil</button></td></tr>'; }).join('') + '</tbody></table>'
-      : '<p class="hx-top1">Henüz kayıt yok. Seminer bitince kapanış ekranından katılan kişi sayısını yazıp kaydedebilirsiniz.</p>');
-    var d = paper('hx-kayit', 'Seminer kayıtları', body, 'Seminer kayitlari');
-    d.querySelector('.hx-sheet').classList.add('hx-uzun');
+  // Kayıtlar ve raporlar: dönem ve aya göre süzülür; süzülen seminerlerin raporları tek PDF olur.
+  var ayKey = function (ms) { var x = new Date(ms); return x.getFullYear() + '-' + (x.getMonth() < 9 ? '0' : '') + (x.getMonth() + 1); };
+  var ayAd = function (k) { var p = k.split('-'); try { return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }); } catch (e) { return k; } };
+  async function openLog(f) {
+    f = f || {}; var L = [], F = { donem: f.donem || '', ay: f.ay || '' }; try { L = await rows(); } catch (e) { L = []; }
+    var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }); }, dn = HX.donemOf ? uniq(L.map(function (r) { return HX.donemOf(r.id); })) : [], ay = uniq(L.map(function (r) { return ayKey(r.at); }));
+    if (F.donem && dn.indexOf(F.donem) < 0) F.donem = ''; if (F.ay && ay.indexOf(F.ay) < 0) F.ay = '';
+    var sec = function () { return L.filter(function (r) { return (!F.donem || HX.donemOf(r.id) === F.donem) && (!F.ay || ayKey(r.at) === F.ay); }); };
+    var govde = function () {
+      var l = sec(), sum = l.reduce(function (n, r) { return n + (r.n || 0); }, 0), alt = [F.donem ? HX.donemAdi(F.donem) : '', F.ay ? ayAd(F.ay) : ''].filter(Boolean).join(' · ');
+      return head('Seminer kayıtları · ' + day(Date.now())) + '<h1>Yapılan seminerler</h1>' + (alt ? '<p class="hx-top1"><b>' + esc(alt) + '</b></p>' : '') + (l.length ? '<p class="hx-top1">' + l.length + ' seminer, toplam ' + sum + ' katılım</p><table><thead><tr><th>Tarih</th><th>Konu</th><th>Katılan</th><th class="hx-ek">Rapor</th></tr></thead><tbody>' +
+        l.map(function (r) { return '<tr data-id="' + esc(r._) + '"><td>' + esc(day(r.at)) + '</td><td>' + esc(r.ad || r.t) + '</td><td class="hx-sy">' + (r.n == null ? '–' : esc(r.n)) + '</td><td class="hx-ek"><button type="button" class="hx-onz">Önizleme</button> <button type="button" class="hx-sil">Sil</button></td></tr>'; }).join('') + '</tbody></table>'
+        : '<p class="hx-top1">Henüz kayıt yok. Seminer bitince kapanış ekranından katılan kişi sayısını yazıp kaydedebilirsiniz.</p>');
+    };
+    var d = paper('hx-kayit', 'Kayıtlar ve raporlar', govde(), 'Seminer kayitlari'), sh = d.querySelector('.hx-sheet'); sh.classList.add('hx-uzun');
+    if (L.length) {
+      var sel = function (id, ad, hep, l, t, v) { return '<label>' + ad + ' <select id="' + id + '"><option value="">' + hep + '</option>' + l.map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(t(x)) + '</option>'; }).join('') + '</select></label>'; };
+      d.querySelector('.hx-kbar').insertBefore(html('<div class="hx-rs">' + (dn.length > 1 ? sel('hx-kd', 'Dönem', 'Hepsi', dn, HX.donemAdi, F.donem) : '') + sel('hx-ka', 'Ay', 'Hepsi', ay, ayAd, F.ay) + '<button type="button" id="hx-kt"></button></div>'), d.querySelector('.hx-kst'));
+      var top = function () { $('hx-kt').textContent = sec().length > 1 ? sec().length + ' raporu tek PDF yap' : 'Raporu aç'; $('hx-kt').disabled = !sec().length; }; top();
+      var ch = function () { if ($('hx-kd')) F.donem = $('hx-kd').value; F.ay = $('hx-ka').value; sh.innerHTML = govde(); top(); }; $('hx-ka').onchange = ch; if ($('hx-kd')) $('hx-kd').onchange = ch;
+      $('hx-kt').onclick = async function () { var l = sec().slice().reverse(); try { if (l.length === 1) await rapor(l[0]._, yenile); else await HX.rapor.toplu(l.map(function (r) { return r._; }), [F.donem ? HX.donemAdi(F.donem) : '', F.ay ? ayAd(F.ay) : ''].filter(Boolean).join(' ')); } catch (e) { d.querySelector('.hx-kst').textContent = (e && e.message) || 'Raporlar açılamadı.'; } };
+    }
+    var yenile = function () { if (d.open) { d.close(); openLog(F); } };
     d.addEventListener('click', async function (e) {
-      var o = e.target.closest && e.target.closest('.hx-onz'); if (o) { rapor(o.closest('tr').dataset.id, function () { if (d.open) { d.close(); openLog(); } }); return; }
+      var o = e.target.closest && e.target.closest('.hx-onz'); if (o) { rapor(o.closest('tr').dataset.id, yenile); return; }
       var b = e.target.closest && e.target.closest('.hx-sil'); if (!b) return;
       if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Emin misiniz?'; setTimeout(function () { b.dataset.arm = ''; b.textContent = 'Sil'; }, 4000); return; }
-      try { await call('kayitSil', [b.closest('tr').dataset.id]); await loadDone(); d.close(); openLog(); } catch (x) { d.querySelector('.hx-kst').textContent = (x && x.message) || 'Silinemedi.'; }
+      try { await call('kayitSil', [b.closest('tr').dataset.id]); await loadDone(); yenile(); } catch (x) { d.querySelector('.hx-kst').textContent = (x && x.message) || 'Silinemedi.'; }
     });
   }
+  HX.kayitlar = openLog;
   window.addEventListener('hx-db', function (e) { if (e.detail === 'kayitlar') loadDone(); });
   loadDone();
 

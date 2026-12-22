@@ -296,7 +296,7 @@ var $=function(s){return document.querySelector(s)};
 var CAL=JSON.parse($("#cal").textContent),TOP=CAL.TOP,WK=CAL.WK,ANA=JSON.parse($("#ana").textContent),BUILTIN={sevr:SEVR,anadolu:ANA};
 var S=SEVR,CT=null,PKG=null,cur=0,tok=0,tm=null,fl=null,WARN="",wt=null,vid="",show=false,view="",smpP=null,ARA=null,QE=null,cands=[],
  PDF=null,pdfP=null,DB=null,TTS=null,ST={},PK={},LP={},CH={},PC={},dbMsg="",vs=null,
- PREF={vo:"",rt:0.95,sh:false},VOICE="",RATE=0.95,vmode="browser",CLV="__claude__",PMAX=45000;
+ PREF={vo:"",rt:1,sh:false},VOICE="",RATE=1,vmode="browser",CLV="__claude__",PMAX=45000;
 document.documentElement.lang="tr";
 
 /* ---------- yardımcılar ---------- */
@@ -310,7 +310,7 @@ function chunks(t,max){var m=String(t).match(/[^.!?…]+[.!?…]+["”’)]*\s*|
  m.forEach(function(s){s=s.trim();if(!s)return;if(c&&(c+" "+s).length>max){out.push(c);c=s}else c=c?c+" "+s:s});if(c)out.push(c);
  out.forEach(function(x){while(x.length>max+100){var j=x.lastIndexOf(" ",max);if(j<50)j=max;res.push(x.slice(0,j));x=x.slice(j+1)}res.push(x)});return res}
 function txt(id){return(DX[id]!=null?DX[id]:(PDF&&PDF[id]))||""}
-function ytEmbed(u){var m=/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/.exec(u);return m?"https://www.youtube-nocookie.com/embed/"+m[1]+"?autoplay=1":""}
+function ytEmbed(u){var m=/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/.exec(u);return m?"https://www.youtube-nocookie.com/embed/"+m[1]+"?autoplay=1&rel=0&enablejsapi=1&origin="+encodeURIComponent(location.origin):""}
 /* Masaüstü sürümünün ek özellikleri (salon modu, görseller, yarışma, özet, kayıt) __hx kancalarıyla bağlanır; kanca yoksa sayfa olduğu gibi çalışır. */
 function hk(n){var H=window.__hx,f=H&&H[n];if(typeof f!=="function")return;try{return f.apply(H,[].slice.call(arguments,1))}catch(e){if(window.console)console.warn("kanca "+n,e)}}
 function loading(h,m){view="loading";$("#app").innerHTML='<div class="card"><p class="tag">'+esc(h)+'</p><p aria-live="polite">'+esc(m)+'</p></div>'}
@@ -382,13 +382,14 @@ function bsay(txt,cb,my){
   u.onend=go;u.onerror=go;wd=setTimeout(go,Math.max(6000,t.length*160));speechSynthesis.speak(u)})()}
 function pauseBar(msg){if($("#pz"))return;var d=document.createElement("div");d.id="pz";d.className="row";d.innerHTML='<span class="mu"></span><button class="m" id="pzb">Devam</button>';d.firstChild.textContent=msg;$("#app").appendChild(d);$("#pzb").onclick=function(){d.remove();if(ARA)ara(ARA,cur);else play(cur)}}
 function toSilent(txt){vmode="silent";show=true;var c=$("#app .card");if(c&&!c.querySelector(".say")){var p=document.createElement("p");p.className="say";p.textContent=txt;c.appendChild(p)}}
+var SNF=0;/* doğal ses art arda kaç kez alınamadı: tek aksaklıkta o bölüm cihaz sesiyle okunur, sonraki bölümde doğal ses yeniden denenir */
 function claudeSay(txt,cb,my,quiet){
- TTS.speak(chunks(txt,1500).map(function(x){return{text:x}}),{language:"tr",rate:RATE}).then(function(){if(my===tok)cb()},function(e){
+ TTS.speak(chunks(txt,1500).map(function(x){return{text:x}}),{language:"tr",rate:RATE}).then(function(){SNF=0;if(my===tok)cb()},function(e){
   if(my!==tok)return;var c=(e&&e.code)||"",r=(e&&e.reason)||"";
   if(c==="stopped"&&(r==="stopped"||r==="replaced"))return;
   if(c==="not_granted"||r==="not_granted"){toSilent(txt);flash("Claude sesi bu görünümde kapalı; anlatım yazı olarak gösteriliyor.");silentSay(txt,cb,my);return}
   if(c==="no_gesture"||c==="stopped"){if(!quiet)pauseBar("Okuma durdu ya da ses kapalı. Sürdürmek için Devam’a basın.");return}
-  vmode="browser";flash("Claude sesi şu anda kullanılamıyor; tarayıcı sesine geçildi.");bsay(txt,cb,my)})}
+  if(++SNF>1||!/^(network|timeout|rate_limited|provider_error|playback|bad_audio|empty|local_tts)$/.test(c)){vmode="browser";SNF=0}flash("Claude sesi şu anda kullanılamıyor; tarayıcı sesine geçildi.");bsay(txt,cb,my)})}
 function say(txt,cb,my,quiet){
  if(vmode==="claude"&&TTS){claudeSay(txt,cb,my,quiet);return}
  if(vmode==="silent"){silentSay(txt,cb,my);return}
@@ -408,7 +409,8 @@ function norm(a){if(!a||!Array.isArray(a.slides)||a.slides.length<4||!Array.isAr
  out.push({t:"Seminer bitti",tg:"Kapanış",k:"end",b:[],n:String(a.closing||"Dinlediğiniz için teşekkürler. Seminer burada sona erdi.")});var ek=normEk(a.ek);if(ek.length)out[out.length-1].tb=ek;return out}
 
 /* ---------- ekranlar ---------- */
-function home(){stop();view="home";hk("onView","home");var wk=WKS[TERM]||WK,tl=termList(),nd=TERM!=="guz2026"?termNeeds():null,
+function home(){stop();view="home";hk("onView","home");if(!termList().length){$("#app").innerHTML='<div class="card"><p class="tag">Seminer takvimi</p><h1>Açık dönem yok</h1><p>Yeni dönemin PDF’ini tanıtın ya da Dönemler menüsünden kapattığınız bir dönemi geri açın.</p><p class="mu" id="dbn" role="status"></p><div class="row"><button class="m" id="nt">Yeni dönem PDF’i tanıt</button><button id="dk" hidden></button></div></div>';hk("onHome",$("#app .card"));dbNote();return}
+ var wk=WKS[TERM]||WK,tl=termList(),nd=TERM!=="guz2026"?termNeeds():null,
  h='<div class="card"><p class="tag">Seminer takvimi</p><h1>'+esc((tl.filter(function(t){return t.id===TERM})[0]||{}).t||TTL[TERM]||"")+'</h1>'+(tl.length>1?'<p><label for="term" class="mu">Dönem</label><select id="term">'+tl.map(function(t){return'<option value="'+esc(t.id)+'"'+(t.id===TERM?' selected':'')+'>'+esc(t.t)+'</option>'}).join("")+'</select></p>':'')+'<p class="mu">Her haftanın iki konusundan biri önerildi. Bir konu seçin; paket PDF metninden hazırlanır, siz karşılaştırıp onaylayınca seminer başlar.</p><p class="mu" id="dbn" role="status"></p>'+jobChip();
  if(nd&&nd.all.length)h+='<div class="row">'+(nd.rec.length?'<button class="m" id="qr">Önerilen konuların eksik paketlerini hazırla ('+nd.rec.length+')</button>':'')+'<button id="qa">Tüm eksik paketleri hazırla ('+nd.all.length+')</button></div>';
  wk.forEach(function(w){h+='<h2>'+esc(w[0])+'</h2>';w[1].forEach(function(o){var T=TOP[o[0]];
@@ -424,6 +426,7 @@ function chooseGen(id){var P=parts(id);if(P.length<2){gen(id,0);return}var T=TOP
  P.forEach(function(p,k){h+='<label class="c"><input type="radio" name="pt" value="'+k+'"'+(k===0?' checked':'')+'><span>Bölüm '+(k+1)+'/'+P.length+' · sayfa '+p.pa+'-'+p.pb+' · yaklaşık '+Math.round(p.text.length/1000)+' bin karakter</span></label>'});
  $("#app").innerHTML=h+'<div class="row"><button class="m" id="pg">Bu bölümden hazırla</button><button id="hm">Takvime dön</button></div></div>';view="choose";
  $("#hm").onclick=home;$("#pg").onclick=function(){var r=document.querySelector("input[name=pt]:checked");gen(id,r?+r.value:0)}}
+function rtTxt(){return RATE.toFixed(2).replace(".",",")}
 function gen(id,k){var ks={};ks[id]=k;jobStart([id],false,true,ks)}
 function approve(){view="approve";hk("onView","approve");var T=CT,id=T.id,P=BUILTIN[id]?[{text:txt(id),pa:T.a,pb:T.b}]:parts(id),k=(PKG&&PKG.part)||0,p=P[k]||P[0],src=p.text||"",st=ST[id]||{},ap=isAppr(id)?st.ap:null,gn=!BUILTIN[id],qn=S.filter(function(x){return x.k==="quiz"}).length;
  if(ap&&ap.vid)vid=safeUrl(ap.vid);cands=Array.isArray(st.cands)?st.cands.filter(function(x){return x&&safeUrl(x.url)}):[];
@@ -436,7 +439,7 @@ function approve(){view="approve";hk("onView","approve");var T=CT,id=T.id,P=BUIL
  if(src)h+='<details><summary>PDF kaynak metni (karşılaştırma için)</summary><div class="src">'+esc(src.slice(0,30000))+(src.length>30000?'\n… (devamı PDF’te)':'')+'</div></details>';
  h+='<details><summary>Slaytlardaki anlatım metinleri</summary><div class="src">'+esc(S.map(function(x){return x.t+"\n"+x.n}).join("\n\n"))+'</div></details>'+notesHtml(PKG);
  h+='<p><label for="vu"><b>Video bağlantısı</b> (https:// ile başlayan YouTube ya da resmî kanal bağlantısı; onayladığınız video)</label><input type="text" id="vu" placeholder="https://…" value="'+esc(vid)+'"></p><div class="row"><button id="vf">En uygun videoyu uygulama bulsun</button></div><div id="vres" class="mu" aria-live="polite"></div>';
- h+='<div class="row"><label for="vsel" class="mu">Ses</label><select id="vsel"></select><button id="vt">Sesi dene</button></div><div class="row"><label class="c">Hız <input type="range" id="rt" min="0.7" max="1.2" step="0.05" value="'+RATE+'"></label></div>';
+ h+='<div class="row"><label for="vsel" class="mu">Ses</label><select id="vsel"></select><button id="vt">Sesi dene</button></div><div class="row"><label class="c">Hız <input type="range" id="rt" min="0.7" max="1.2" step="0.05" value="'+RATE+'"> <output id="rtv" for="rt">'+rtTxt()+'</output></label><button type="button" id="rt1"'+(RATE===1?' hidden':'')+'>Doğal hız (1,00)</button></div><p class="mu" id="rtn"></p>';
  h+='<label class="c"><input type="checkbox" id="shw"'+(show?' checked':'')+'> Anlatım yazısını ekranda göster</label><div id="hx-seans"></div>';
  h+='<label class="c"><input type="checkbox" id="ok"'+(ap?' checked':'')+'> İçeriği PDF ile karşılaştırdım ve seminerin yapılmasını onaylıyorum</label>';
  h+='<div class="row"><button class="m" id="go"'+(ap?'':' disabled')+'>Onayla ve başlat (sesli)</button><button id="ao"'+(ap?'':' disabled')+'>Yalnızca onayla ve takvime dön</button></div>';
@@ -445,7 +448,8 @@ function approve(){view="approve";hk("onView","approve");var T=CT,id=T.id,P=BUIL
  $("#vu").oninput=function(){vid=safeUrl(this.value)};
  $("#vf").onclick=vfind;$("#hm").onclick=home;
  $("#vsel").onchange=function(){setVoice(this.value);PREF.vo=this.value;savePref()};
- $("#rt").oninput=function(){RATE=+this.value;PREF.rt=RATE;savePref();if(TTS&&TTS.setRate)TTS.setRate(RATE).catch(function(){})};
+ $("#rt").oninput=function(){RATE=+this.value;PREF.rt=RATE;savePref();$("#rtv").textContent=rtTxt();$("#rt1").hidden=RATE===1;if(TTS&&TTS.setRate)TTS.setRate(RATE).catch(function(){})};
+ $("#rt1").onclick=function(){var r=$("#rt");r.value="1";r.oninput();r.dispatchEvent(new Event("change"))};
  $("#shw").onchange=function(){show=this.checked;PREF.sh=show;savePref()};
  $("#vt").onclick=function(){stop();say("Merhaba! Bugünkü seminerimize hoş geldiniz. Birlikte ilginç bir hikâyeyi dinleyeceğiz.",function(){},tok,true)};
  $("#ok").onchange=function(){$("#go").disabled=$("#ao").disabled=!this.checked};
@@ -504,7 +508,7 @@ function play(i){
   h+='<div class="row">'+(v&&!e?'<a href="'+esc(v)+'" target="_blank" rel="noopener">Videoyu yeni sekmede aç</a>':'')+(e?'<a href="'+esc(v)+'" target="_blank" rel="noopener">Video açılmazsa yeni sekmede aç</a>':'')+'<button class="m" id="nx">Video bitti, devam et</button></div>';
   if(!v)h+='<p class="mu">Video bağlantısı girilmediği için bu durak atlanabilir.</p>';
   h+='</div>';$("#app").innerHTML=h+tools();
-  say(s.n,function(){var f=$("#fr");if(f&&e)f.src=e;if(!v)next()},my);$("#nx").onclick=next;return}
+  say(s.n,function(){var f=$("#fr");if(f&&e){f.src=e;hk("onVideo",{frame:f,next:function(){if(my===tok)next()}})}if(!v)next()},my);$("#nx").onclick=next;return}
  if(s.k==="disc"){
   h+='<p class="time" id="tt"></p></div>';$("#app").innerHTML=h+tools();
   say(s.n,function(){var left=120;$("#tt").textContent=left+" sn";tm=setInterval(function(){if(my!==tok)return;left--;$("#tt").textContent=left+" sn";if(left<=0){clearInterval(tm);next()}},1000)},my);return}
@@ -556,11 +560,13 @@ if(window.__hx)window.__hx.ctl={state:function(){return{view:view,cur:cur,k:(S&&
  /* yarışma adımları: söyle (öncekini keser), geri say, “ileri” ne yapsın, slayta geç */
  say:function(t,cb){stop();var my=tok;say(t,function(){if(my===tok&&cb)cb()},my)},
  count:function(n,show,cb){clearInterval(tm);var my=tok;show(n);tm=setInterval(function(){if(my!==tok)return;n--;show(Math.max(0,n));if(n<=0){clearInterval(tm);cb()}},1000)},
- onNext:function(f){QE=f},quiet:stop,go:function(i){play(i)}};
+ onNext:function(f){QE=f},quiet:stop,go:function(i){play(i)},
+ /* menü ve dönemler */
+ home:function(){var b=view==="setup"&&$("#hm");if(b)b.onclick();else home()},term:function(){return TERM},terms:termAll,goster:function(t){if(!KAP[t]){TERM=t;TSET=true;lsSet("term",t)}home()},kapali:function(k){KAP=k||{};pickTerm();if(TSET)lsSet("term",TERM);if(view==="home")home()},pkg:function(id){return Promise.resolve(getPkg(id)).then(function(p){return p&&p.slides})}};
 
 /* ---------- açılış ---------- */
 function boot(){
- loadLocal();var p=lsGet("pref");if(p){PREF=Object.assign(PREF,p);RATE=+PREF.rt||0.95;show=!!PREF.sh}
+ loadLocal();var p=lsGet("pref");if(p){var es=!p.v;if(es&&+p.rt===0.95)p.rt=1;PREF=Object.assign(PREF,p,{v:7});if(es)savePref();RATE=+PREF.rt||1;show=!!PREF.sh}else PREF.v=7;
  if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){loadV()};
  home();
  loadPdf().catch(function(){flash("Kaynak metin dosyası yüklenemedi; bir konuyu açtığınızda yeniden denenecek.")});
@@ -596,8 +602,11 @@ function deskClick(){if(!DESK||!DESK.install)return;var op=DESKST==="installed"&
   else if(r==="failed"||r==="unavailable")flash(msg);
   deskPaint()},function(){flash(msg)})}
 /* ---------- Dönem kurulumu: dönemler, metinler, PDF okuma ---------- */
-var TERM=lsGet("term")||"guz2026",TSET=!!lsGet("term"),DT={},WKS={guz2026:WK},TTL={guz2026:"2026-2027 Güz Dönemi"},DX={},TXP={},SU=null,JOB=null;
-function termList(){var l=[{id:"guz2026",t:TTL.guz2026}],c={};Object.keys(DT).sort(function(a,b){return(DT[a].at||0)-(DT[b].at||0)}).forEach(function(id){l.push({id:id,t:DT[id].title})});
+var KAP={},TERM=lsGet("term")||"guz2026",TSET=!!lsGet("term"),DT={},WKS={guz2026:WK},TTL={guz2026:"2026-2027 Güz Dönemi"},DX={},TXP={},SU=null,JOB=null;
+/* KAP: kapatılmış dönemler takvimde görünmez; içerikleri durur, geri açılabilir */
+function termList(){return termAll().filter(function(x){return!KAP[x.id]})}
+function pickTerm(){var tl=termList();if(!tl.length)return;var last=tl[tl.length-1].id;if(!tl.some(function(t){return t.id===TERM})||(!TSET&&TERM!==last))TERM=last}
+function termAll(){var l=[{id:"guz2026",t:TTL.guz2026}],c={};Object.keys(DT).sort(function(a,b){return(DT[a].at||0)-(DT[b].at||0)}).forEach(function(id){l.push({id:id,t:DT[id].title})});
  l.forEach(function(x){c[x.t]=(c[x.t]||0)+1});
  l.forEach(function(x){if(c[x.t]>1&&DT[x.id]){var d="";try{d=new Date(DT[x.id].at).toLocaleDateString("tr-TR")}catch(e){}if(d)x.t+=" · "+d}});
  /* hâlâ aynı görünenlere (aynı gün, aynı ad) saat, sonra sıra numarası eklenir */
@@ -611,7 +620,7 @@ function buildTerm(tid,d){TTL[tid]=d.title;var wk=[];
 function dropTerm(tid){var d=DT[tid];if(!d)return;Object.keys(d.topics).forEach(function(s){delete TOP[tid+"~"+s]});delete WKS[tid];delete TTL[tid];delete DT[tid]}
 function applyTerms(q){var seen={};q.docs.forEach(function(x){var d=x.data();if(!d||!Array.isArray(d.weeks)||!d.topics||!d.title)return;seen[x.id]=1;if(DT[x.id]&&DT[x.id].at===d.at)return;dropTerm(x.id);DT[x.id]=d;buildTerm(x.id,d)});
  Object.keys(DT).forEach(function(id){if(!seen[id])dropTerm(id)});
- var tl=termList(),last=tl[tl.length-1].id;if(!tl.some(function(t){return t.id===TERM})||(!TSET&&TERM!==last))TERM=last;if(view==="home")home()}
+ pickTerm();if(view==="home")home()}
 /* dönem konusunun metni ortak kayıttan parça parça okunur */
 function loadText(id){var T=TOP[id];if(!T||!T.term||PC[id])return Promise.resolve();if(TXP[id])return TXP[id];
  if(!DB||!T.parts||!T.parts.length)return Promise.reject(new Error("metin okunamadı"));
@@ -718,7 +727,7 @@ async function suSave(){var s=SU,pr=suProblems(),m=$("#spr");if(pr.length){m.inn
  catch(e){s.busy="";m.textContent="Kaydedilemedi ("+((e&&e.code)||"hata")+"). Yeniden deneyebilirsiniz.";$("#ssv").disabled=false;return}
  dropTerm(tid);DT[tid]=doc;buildTerm(tid,doc);TERM=tid;TSET=true;lsSet("term",tid);SU=null;suDone(tid)}
 function suDone(tid){var d=DT[tid],first=null,rec=0,all=0;d.weeks.forEach(function(w){w.it.forEach(function(x){var t=d.topics[x.s];if(t.a){all++;if(x.r){rec++;if(!first)first=tid+"~"+x.s}}})});
- view="setup";$("#app").innerHTML='<div class="card"><p class="tag">Dönem kaydedildi</p><h1>'+esc(d.title)+'</h1><p>'+all+' konunun metni kaydedildi; '+rec+' hafta için önerilen konu belirlendi. Sıradaki adım paketleri hazırlamak. Önce tek bir konuyla deneme yapmanızı öneririm: paketi birlikte inceleyip beğenirseniz kalanları hazırlatırsınız.</p><div class="row">'+(first?'<button class="m" id="dn">Deneme: ilk önerilen konunun paketini hazırla</button>':'')+'<button id="hm">Takvime git</button></div></div>';
+ view="setup";$("#app").innerHTML='<div class="card"><p class="tag">Dönem kaydedildi</p><h1>'+esc(d.title)+'</h1><p>'+all+' konunun metni kaydedildi; '+rec+' hafta için önerilen konu belirlendi. Sıradaki adım paketleri hazırlamak. Önce tek bir konuyla deneme yapmanızı öneririm: paketi birlikte inceleyip beğenirseniz kalanları hazırlatırsınız.</p><div class="row">'+(first?'<button class="m" id="dn">Deneme: ilk önerilen konunun paketini hazırla</button>':'')+'<button id="hm">Takvime git</button></div></div>';hk("onTerm",{id:tid,card:$("#app .card")});
  $("#hm").onclick=home;if(first)$("#dn").onclick=function(){jobStart([first],true)}}
 
 /* ---------- Paket üretim hattı ---------- */

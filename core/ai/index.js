@@ -206,34 +206,36 @@ function createAI(deps) {
   // Konuşma sentezi (bulut sesi). Etkin yapay zekâ sağlayıcısından bağımsız olarak her zaman Gemini kullanılır.
   // Önce disk önbelleğine bakılır (anahtar ve internet gerekmez); yoksa üretilir ve önbelleğe yazılır.
   // cacheOnly: sesi geri göndermez, yalnızca önbellekte olmasını sağlar ("Seminere hazırla"). fresh: önbelleği hiç kullanmaz (denemeler).
-  function ttsParams(text, voice) {
+  // Bilgisayardaki ses istenen hızda ÜRETİLİR (kayıt esnetilmez, ses dağılmaz). Bulut sesi 1 hızında üretilir, çalarken ayarlanır.
+  const hiz = (x) => { const r = Math.round((+x || 1) * 100) / 100; return Math.max(0.7, Math.min(1.3, r)); };
+  function ttsParams(text, voice, speed) {
     const t = String(text || '').replace(/\s+/g, ' ').trim();
     if (!t) throw new ApiError('bad_request', 'Okunacak metin boş.');
     if (t.length > 3000) throw new ApiError('bad_request', 'Okunacak metin çok uzun.');
     const st = st0();
-    if (st.voice && st.voice.engine === 'local' && deps.localTts) return { t, st, local: true, model: LOCAL_MODEL, v: LOCAL_VOICES.includes(st.voice.local) ? st.voice.local : 'F1', style: '' };
+    if (st.voice && st.voice.engine === 'local' && deps.localTts) return { t, st, local: true, model: LOCAL_MODEL, v: LOCAL_VOICES.includes(st.voice.local) ? st.voice.local : 'F1', h: hiz(speed), style: 'k2' + (hiz(speed) === 1 ? '' : ' h' + hiz(speed)) };  // k2: okunuş ve kalite düzeltmesinden sonraki sesler (öncekiler yeniden üretilir)
     const model = (st.tts && st.tts.gemini) || ttsLib.MODEL;
     const v = ttsLib.VOICES.includes(voice) ? voice : (st.voice && ttsLib.VOICES.includes(st.voice.name) ? st.voice.name : ttsLib.DEFAULT_VOICE);
     return { t, st, model, v, style: ttsLib.STYLE };
   }
-  function ttsKey(text, voice) {
+  function ttsKey(text, voice, speed) {
     if (!deps.ttsCache) return '';
-    const { t, model, v, style } = ttsParams(text, voice);
+    const { t, model, v, style } = ttsParams(text, voice, speed);
     return deps.ttsCache.key(model, v, style, t);
   }
-  async function speak({ text, voice, fresh, cacheOnly }) {
-    const { t, st, model, v, style, local } = ttsParams(text, voice);
+  async function speak({ text, voice, fresh, cacheOnly, speed, again }) {  // again: kayıtlı ses beğenilmedi, yenisi üretilip onun yerine yazılır
+    const { t, st, model, v, style, local, h } = ttsParams(text, voice, speed);
     const cache = fresh ? null : deps.ttsCache;
     const k = cache ? cache.key(model, v, style, t) : '';
-    if (k) {
+    if (k && !again) {
       if (cacheOnly) { if (cache.has(k)) { const n = cache.size(k); return { cached: true, bytes: n, ms: Math.round(Math.max(0, n - 44) / (local ? 88.2 : 48)) }; } }
-      else { const hit = cache.get(k); if (hit) return { mime: 'audio/wav', b64: hit.toString('base64'), cached: true, bytes: hit.length, ms: ttsLib.wavMs(hit) }; }
+      else { const hit = cache.get(k); if (hit) return { mime: 'audio/wav', b64: hit.toString('base64'), cached: true, bytes: hit.length, ms: ttsLib.wavMs(hit), hiz: h }; }
     }
     if (local) {
-      const buf = await deps.localTts.speak(t, v);
+      const buf = await deps.localTts.speak(t, v, h);
       if (k) { try { cache.put(k, buf); } catch (e) { if (cacheOnly) throw new ApiError('disk', e.message); } }
       const ms = ttsLib.wavMs(buf);
-      return cacheOnly ? { cached: false, bytes: buf.length, ms } : { mime: 'audio/wav', b64: buf.toString('base64'), cached: false, bytes: buf.length, ms };
+      return cacheOnly ? { cached: false, bytes: buf.length, ms } : { mime: 'audio/wav', b64: buf.toString('base64'), cached: false, bytes: buf.length, ms, hiz: h };
     }
     if (!deps.getKey('gemini')) throw new ApiError('no_key', 'Bulut sesi için Google (Gemini) anahtarı gerekir. Ayarlar’dan ekleyin ya da cihaz sesini seçin.');
     const { cfg } = cfgFor('gemini');
@@ -252,7 +254,13 @@ function createAI(deps) {
       return x;
     };
     let a;
-    try { a = await models.use({ provider: 'gemini', kind: 'tts', wanted: model, list: () => modelList(PROVIDERS.gemini, cfg), stay: (e) => e.code === 'empty' || e.code === 'rate_limited' || e.code === 'provider_error' }, one); } catch (e) { throw explain(e, '', 'ses'); }
+    try { a = await models.use({ provider: 'gemini', kind: 'tts', wanted: model, list: () => modelList(PROVIDERS.gemini, cfg), stay: (e) => e.code === 'empty' || e.code === 'rate_limited' || e.code === 'provider_error' }, one); } catch (e) {
+      // Seminer sırasında bulut sesi alınamazsa ve bilgisayardaki doğal ses indirilmişse robot sese değil ona geçilir.
+      if (!cacheOnly && deps.localTts && deps.localTts.installed && deps.localTts.installed() && ['quota', 'rate_limited', 'network', 'timeout', 'provider_error', 'empty', 'model_not_found'].includes(e.code)) {
+        try { const b = await deps.localTts.speak(t, LOCAL_VOICES.includes(st.voice && st.voice.local) ? st.voice.local : 'F1', hiz(speed)); return { mime: 'audio/wav', b64: b.toString('base64'), cached: false, bytes: b.length, ms: ttsLib.wavMs(b), hiz: hiz(speed), yedek: true }; } catch (e2) { /* asıl hata bildirilir */ }
+      }
+      throw explain(e, '', 'ses');
+    }
     const buf = Buffer.from(a.b64, 'base64'), ms = ttsLib.wavMs(buf);
     if (k) {
       try { cache.put(k, buf); } catch (e) { if (cacheOnly) throw new ApiError('disk', e.message); /* çalarken yazılamazsa ses yine de çalınır */ }

@@ -5,7 +5,7 @@
   'use strict';
   var HX = window.__hx, bar = document.getElementById('hx-bar');
   if (!bar || !window.host || !HX || !HX.call) return;
-  var call = HX.call, dlg = null, running = false, results = [], seq = 0;
+  var call = HX.call, wired = false, dlg = null, running = false, results = [], seq = 0;
   var el = function (tag, attrs, text) {
     var e = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) { if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); });
@@ -47,24 +47,24 @@
 
   // ---------- pencere ----------
   function build() {
-    dlg = el('dialog', { id: 'hx-sys', 'aria-labelledby': 'hx-sys-h' });
-    var f = el('form', { 'class': 'hx-form', method: 'dialog' });
-    f.innerHTML =
-      '<h2 id="hx-sys-h">Sistem kontrolü</h2>' +
+    dlg = el('div', { id: 'hx-sys' });
+    dlg.innerHTML =
+      '<h3>Sistem kontrolü</h3>' +
       '<p class="mu">Uygulamanın çalışması için gereken her şey tek tek denenir ve sonuç burada sade bir dille yazılır. Yapay zekâ sağlayıcınıza birkaç küçük istek gönderilir (toplam birkaç kuruş tutabilir). Yaklaşık yarım dakika sürer.</p>' +
       '<div class="hx-row"><button type="button" class="m" id="hx-sys-run">Kontrol et</button><button type="button" id="hx-sys-mic">Mikrofonu dene</button><button type="button" id="hx-sys-spk">Hoparlörü dene</button></div>' +
       '<p id="hx-sys-sum" class="hx-sum" role="status" aria-live="polite"></p>' +
       '<ul id="hx-sys-list" class="hx-chk"></ul>' +
       '<p id="hx-sys-aud" class="mu" role="status" aria-live="polite"></p>' +
       '<div class="hx-row"><button type="button" id="hx-sys-copy" disabled>Raporu kopyala</button><span id="hx-sys-copied" class="mu" role="status"></span></div>' +
-      '<details id="hx-sys-rd"><summary>Raporu göster</summary><textarea id="hx-sys-rep" readonly rows="9" aria-label="Sistem raporu"></textarea></details>' +
-      '<div class="hx-row"><button value="close" class="m" id="hx-sys-close">Kapat</button></div>';
-    dlg.appendChild(f); document.body.appendChild(dlg);
+      '<details id="hx-sys-rd"><summary>Raporu göster</summary><textarea id="hx-sys-rep" readonly rows="9" aria-label="Sistem raporu"></textarea></details>';
+    return dlg;
+  }
+  function wire() {
     $('hx-sys-run').onclick = runAll; $('hx-sys-mic').onclick = micTest; $('hx-sys-spk').onclick = spkTest; $('hx-sys-copy').onclick = copyReport;
-    dlg.addEventListener('close', function () {
+  }
+  function closed() {
       seq++; stopAudio();
       $('hx-sys-mic').disabled = false; $('hx-sys-aud').className = 'mu'; $('hx-sys-aud').textContent = '';   // deneme yarıda kaldıysa düğme ve eski gösterge temizlenir
-    });
   }
 
   function rowFor(r) {
@@ -155,7 +155,7 @@
     b.disabled = true; o.className = 'mu'; o.textContent = 'Mikrofon açılıyor…';
     try {
       var stream = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-      if (my !== seq || !dlg.open) { stream.getTracks().forEach(function (t) { t.stop(); }); b.disabled = false; return; }
+      if (my !== seq || !dlg.hasAttribute('open')) { stream.getTracks().forEach(function (t) { t.stop(); }); b.disabled = false; return; }
       audio.stream = stream;
       var Ctx = window.AudioContext || window.webkitAudioContext, ctx = audio.ctx = new Ctx();
       if (ctx.resume) ctx.resume().catch(function () {});
@@ -191,12 +191,7 @@
   }
 
   // ---------- açma düğmeleri ----------
-  function open() {
-    if (!dlg) build();
-    if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
-  }
-  HX.openSysCheck = open;
-  (HX.quick = HX.quick || []).push({ id: 'hx-sys-open', title: 'Sistem kontrolü', note: 'Sorun varsa bulur, çözümü yazar', open: open,
-    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" d="M12 2.800 4.500 5.700v5.500c0 4.600 3.100 8.100 7.500 10 4.400-1.900 7.500-5.400 7.500-10V5.700Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m8.500 12 2.500 2.500 4.600-5"/></svg>' });
+  (HX.quick = HX.quick || []).push({ id: 'hx-sys-open', title: 'Sistem kontrolü', build: build, show: function () { if (!wired) { wired = true; wire(); } }, hide: closed,
+    icon: '<path d="M12 2.800 4.500 5.700v5.500c0 4.600 3.100 8.100 7.500 10 4.400-1.900 7.500-5.400 7.500-10V5.700Z"/><path d="m8.500 12 2.500 2.500 4.600-5"/>' });
 
 })();

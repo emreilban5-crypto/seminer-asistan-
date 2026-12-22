@@ -332,6 +332,21 @@ test('Faaliyet raporu: dört fotoğraf ayrı klasörde; doğrulama; kayıt silin
   assert.ok((await r('settingsSet', { rapor: { il: 'İzmir', ilce: 'Çiğli' } })).ok); assert.equal(createCore({ dataDir: dir }).settings.get().rapor.ilce, 'Çiğli'); for (const x of [{ il: '<b>' }, { il: 5 }, { ilce: 'x'.repeat(41) }]) assert.equal((await r('settingsSet', { rapor: x })).ok, false);
 });
 
+test('Dönemler: kapatınca hiçbir şey silinmez, geri açılır; kalıcı silme yalnızca kapalı dönemde ve yalnızca o dönemde', async () => {
+  const dir = tmp(), c = createCore({ dataDir: dir, seedDir: path.join(__dirname, '..', 'seed'), version: 'x' }), r = async (n, ...a) => { const x = await c.rpc(n, a); return x.ok ? x.value : Promise.reject(x.error); }, { png } = require('./e2e/world'), U = (n) => 'data:image/png;base64,' + png(20, 10, n, 5, 5).toString('base64');
+  c.applySeed(); const S = c.store, n0 = S.ids('packages').length;
+  S.set('terms/bahar', { title: 'Bahar', at: 5, weeks: [], topics: { x: { t: 'X', a: 1 }, y: { t: 'Y', a: 0 } } }); S.set('terms/bahar2', { title: 'Bahar 2', at: 6, weeks: [], topics: {} });
+  for (const t of ['bahar~x', 'bahar2~x']) { S.set('packages/' + t, { slides: [] }); S.set('status/' + t, { ap: 1 }); S.set('texts/' + t + '~0', { x: 'm' }); await r('imageSet', t, 'giris', U(t.length), ''); }
+  const kay = [['kaaaa1', 'bahar~x', 10], ['kaaaa2', 'bahar2~x', 20], ['kaaaa3', 'eski', 30]]; for (const [k, id, n] of kay) { S.set('kayitlar/' + k, { at: n, id, t: id, n }); await r('raporKoy', k, 1, U(n)); }
+  let o = await r('donemOzet'); assert.deepEqual(o.donem.bahar, { t: 'Bahar', at: 5, konu: 1, paket: 1, seminer: 1, katilim: 10, son: 10 }); assert.equal(o.donem.guz2026.seminer, 1); assert.deepEqual(o.kapali, {});
+  await assert.rejects(r('donemSil', 'bahar')); await assert.rejects(r('donemKapat', 'yok')); await assert.rejects(r('donemKapat', '../x'));
+  o = await r('donemKapat', 'bahar'); assert.ok(o.kapali.bahar > 0); assert.equal(S.list('kayitlar').length, 3); assert.ok(S.get('packages/bahar~x').exists);
+  o = await r('donemAc', 'bahar'); assert.deepEqual(o.kapali, {}); await r('donemKapat', 'bahar'); o = await r('donemSil', 'bahar');
+  assert.ok(!o.donem.bahar && !o.kapali.bahar); for (const p of ['terms/bahar', 'packages/bahar~x', 'status/bahar~x', 'texts/bahar~x~0', 'gorsel/bahar~x', 'kayitlar/kaaaa1', 'rapor/kaaaa1']) assert.equal(S.get(p).exists, false, p);
+  for (const p of ['terms/bahar2', 'packages/bahar2~x', 'status/bahar2~x', 'texts/bahar2~x~0', 'gorsel/bahar2~x', 'kayitlar/kaaaa2', 'rapor/kaaaa2', 'kayitlar/kaaaa3']) assert.equal(S.get(p).exists, true, p);
+  await r('donemKapat', 'guz2026'); o = await r('donemSil', 'guz2026'); assert.ok(o.kapali.guz2026 && o.donem.guz2026.seminer === 0); assert.equal(S.ids('packages').length, n0 + 1, 'programla gelen paketler durur'); assert.ok(S.get('kayitlar/kaaaa2').exists);
+});
+
 test('Hazır konular: “quiz” ve “hocanıza sorun” geçmez, anlatım uzunluğu ve soru başlıkları tutarlı', () => {
   for (const f of fs.readdirSync(path.join(SEED, 'packages'))) {
     const p = JSON.parse(fs.readFileSync(path.join(SEED, 'packages', f), 'utf8'));

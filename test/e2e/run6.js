@@ -36,7 +36,7 @@ module.exports = async function (T) {
   ok('N sayfa cihaz sesine geçti ve metni cihaz sesiyle okudu', /cihaz sesine geçildi/.test(fl || '') && (await spoken()).some((t) => /Merhaba/.test(t)), [fl, await spoken()]);
 
   // 2) Ayarlar: ses anahtarı, ses seçimi, deneme
-  await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
+  await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-nav-ses'); 
   const vo = await p.$$eval('#hx-voice option', (o) => o.map((x) => x.value));
   ok('N ayarlar: 30 hazır ses, kayıtlı ses seçili, anahtar kutusu görünür', vo.length === 30 && (await p.inputValue('#hx-voice')) === 'Kore' && await p.isVisible('#hx-vkeybox'), [vo.length]);
   await p.fill('#hx-vkey', GKEY); await p.click('#hx-vkeysave'); await waitTxt(p, '#hx-vstate', 'yalnızca konuşma için');
@@ -63,7 +63,7 @@ module.exports = async function (T) {
   await p.click('#hx-vmreset'); await waitTxt(p, '#hx-vstate', 'Varsayılan konuşma modeli');
   ok('N varsayılana dön', w.core.settings.get().tts.gemini === 'gemini-3.8-flash-tts' && (await p.inputValue('#hx-m-tts')) === 'gemini-3.8-flash-tts');
 
-  await p.click('#hx-refd > summary'); await p.fill('#hx-referer', 'http://x.example'); await p.click('#hx-refsave'); await waitTxt(p, '#hx-refres', 'https://');
+  await p.click('#hx-nav-video'); await p.click('#hx-refd > summary'); await p.fill('#hx-referer', 'http://x.example'); await p.click('#hx-refsave'); await waitTxt(p, '#hx-refres', 'https://');
   ok('N Referer: https olmayan adres reddedildi', w.core.settings.get().referer === '' && await p.evaluate(() => document.getElementById('hx-refres').classList.contains('hx-bad')));
   await p.fill('#hx-referer', 'https://kurumunuz.org'); await p.click('#hx-refsave'); await waitTxt(p, '#hx-refres', 'Kaydedildi: https://kurumunuz.org');
   ok('N Referer kaydedildi', w.core.settings.get().referer === 'https://kurumunuz.org');
@@ -133,7 +133,7 @@ module.exports = async function (T) {
     ok('N ' + code + ': tek istek, cihaz sesine geçildi, neden anlaşılır', reqs().length === 1 && (await spoken()).some((t) => /Merhaba/.test(t)) && re.test(bt), [reqs().length, bt]);
   }
   w.tts.fail = { status: 500, body: { error: { message: 'boom' } } }; w.ttsReqs.length = 0;
-  await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-vtry');
+  await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]'); await p.click('#hx-nav-ses'); await p.click('#hx-vtry');
   await p.waitForFunction(() => !/hazırlanıyor/.test(document.getElementById('hx-vstate').textContent), null, { timeout: 20000 });
   ok('N ayarlarda “Sesi dene” hata verince nedeni orada yazar', await p.evaluate(() => document.getElementById('hx-vstate').classList.contains('hx-bad')), await txt(p, '#hx-vstate'));
   await p.click('#hx-close'); await p.waitForFunction(() => !document.querySelector('#hx-dlg[open]'));

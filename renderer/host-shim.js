@@ -183,15 +183,18 @@
   var clips = new Map();  // metin → { url }; ses ya da model değişince boşaltılır
   function clipsClear() { clips.forEach(function (c) { try { URL.revokeObjectURL(c.url); } catch (e) { /* yok say */ } }); clips.clear(); }
   window.addEventListener('hx-settings-changed', clipsClear);
-  async function clipFor(text) {
-    var hit = clips.get(text);
-    if (hit) { clips.delete(text); clips.set(text, hit); HX.ttsStats.cached++; return hit; }
-    var r = await call('ttsSpeak', [{ text: text }]);
+  HX.clipsClear = clipsClear;
+  // Okuma hızı sayfadaki tercihtir (onay ekranı). Hazırlık ve seminer aynı hızı kullanır.
+  HX.rate = function () { try { var r = +(JSON.parse(localStorage.getItem('sem:pref')) || {}).rt; return r >= 0.5 && r <= 2 ? r : 1; } catch (e) { return 1; } };
+  async function clipFor(text, rate) {
+    var k0 = text + '\u0001' + rate, hit = clips.get(k0);
+    if (hit) { clips.delete(k0); clips.set(k0, hit); HX.ttsStats.cached++; return hit; }
+    var r = await call('ttsSpeak', [{ text: text, rate: rate }]);
     if (!r || !r.b64) throw { code: 'bad_audio', message: 'Ses verisi alınamadı.' };
     var bin = atob(r.b64), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    var c = { url: URL.createObjectURL(new Blob([bytes], { type: r.mime || 'audio/wav' })) };
-    HX.ttsStats.fetched++; if (r.cached) HX.ttsStats.disk++; clips.set(text, c);
+    var c = { url: URL.createObjectURL(new Blob([bytes], { type: r.mime || 'audio/wav' })), hiz: r.hiz || 0 };  // hiz: ses zaten bu hızda üretildi, çalarken esnetilmez
+    HX.ttsStats.fetched++; if (r.cached) HX.ttsStats.disk++; clips.set(k0, c);
     while (clips.size > TTS_KEEP) { var k = clips.keys().next().value; try { URL.revokeObjectURL(clips.get(k).url); } catch (e) { /* yok say */ } clips.delete(k); }
     return c;
   }
@@ -207,7 +210,7 @@
     }
     function playClip(s, clip) {
       return new Promise(function (resolve, reject) {
-        var a = new Audio(), over = false; s.audio = a; a.preload = 'auto'; a.src = clip.url; a.playbackRate = rate;
+        var a = new Audio(), over = false; s.audio = a; a.preload = 'auto'; a.src = clip.url; a.playbackRate = clip.hiz ? 1 : rate; s.hiz = clip.hiz;
         if (HX.onAudio) { try { HX.onAudio(a); } catch (e) { /* işlenemezse ses olduğu gibi çalar */ } }  // salon modunda ses güçlendirilir (host-salon.js)
         var fin = function (e) { if (over) return; over = true; clearTimeout(s.wd); s.cancel = null; a.onended = a.onerror = null; if (e) reject(e); else resolve(); };
         s.cancel = function () { fin({ code: 'stopped', reason: 'stopped' }); };
@@ -225,9 +228,9 @@
     async function run(s, texts) {
       var next = null;
       for (var i = 0; i < texts.length && !s.done; i++) {
-        var clip = await (next || clipFor(texts[i])); next = null;
+        var clip = await (next || clipFor(texts[i], rate)); next = null;
         if (s.done) return;
-        if (i + 1 < texts.length) { next = clipFor(texts[i + 1]); next.catch(function () { /* sıra gelince yeniden denenir */ }); }
+        if (i + 1 < texts.length) { next = clipFor(texts[i + 1], rate); next.catch(function () { /* sıra gelince yeniden denenir */ }); }
         await playClip(s, clip);
       }
     }
@@ -251,7 +254,7 @@
       speak: speak,
       active: function () { return !!cur; },
       stop: function () { if (cur) end(cur, { code: 'stopped', reason: 'stopped' }); return Promise.resolve(); },
-      setRate: function (r) { rate = Math.max(0.5, Math.min(2, +r || 1)); if (cur && cur.audio) cur.audio.playbackRate = rate; return Promise.resolve(); }
+      setRate: function (r) { rate = Math.max(0.5, Math.min(2, +r || 1)); if (cur && cur.audio && !cur.hiz) cur.audio.playbackRate = rate; return Promise.resolve(); }
     };
     return HX.tts;
   };

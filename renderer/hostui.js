@@ -51,13 +51,24 @@
   });
 
   // ---------- ayarlar penceresi ----------
+  var PANES = [], NOW = null;
+  function leave() { if (!NOW) return; if (NOW.box) { NOW.box.hidden = true; NOW.box.removeAttribute('open'); } NOW.btn.setAttribute('aria-selected', 'false'); if (NOW.hide) NOW.hide(); NOW = null; }
+  function select(q) {
+    if (NOW === q) return; leave(); NOW = q;
+    if (!q.box) { q.box = q.build(); q.box.className = 'hx-pane'; $('hx-panes').appendChild(q.box); }
+    q.box.hidden = false; q.box.setAttribute('open', ''); q.btn.setAttribute('aria-selected', 'true'); last = q.id; $('hx-panes').scrollTop = 0;
+    if (q.show) q.show();
+  }
+  var last = 'hx-nav-ai';
   function build() {
     dlg = el('dialog', { id: 'hx-dlg', 'aria-labelledby': 'hx-h' });
     var f = el('form', { 'class': 'hx-form', method: 'dialog' });
+    var REF = '<details id="hx-refd"><summary>Gelişmiş: YouTube videosu açılmıyorsa</summary>' +
+      '<p class="mu">Video “Hata 153” ya da “Bu video oynatılamıyor” diyorsa YouTube, gömülü oynatıcıdan bir site adresi (Referer) bekliyor olabilir. Önce boş bırakın; sorun sürerse kurumunuzun https:// ile başlayan bir adresini yazın (örneğin https://kurumunuz.org). Kaydedince videoyu yeniden açın.</p>' +
+      '<div class="hx-row"><input type="text" id="hx-referer" spellcheck="false" aria-label="Referer adresi" placeholder="https://kurumunuz.org"><button type="button" id="hx-refsave">Kaydet</button></div><p id="hx-refres" class="mu" role="status"></p></details>';
     f.innerHTML =
-      '<h2 id="hx-h">Ayarlar</h2>' +
-      '<div id="hx-quick"></div>' +
-      '<section><h3>Yapay zekâ sağlayıcısı</h3><div class="hx-row" role="radiogroup" aria-label="Sağlayıcı">' +
+      '<h2 id="hx-h">Ayarlar</h2><div class="hx-set"><div id="hx-nav" role="tablist" aria-label="Ayarlar bölümleri" aria-orientation="vertical"></div><div id="hx-panes">' +
+      '<div class="hx-pane" id="hx-p-ai"><section><h3>Yapay zekâ sağlayıcısı</h3><div class="hx-row" role="radiogroup" aria-label="Sağlayıcı">' +
       '<label class="hx-radio"><input type="radio" name="hx-prov" value="openai"> OpenAI</label>' +
       '<label class="hx-radio"><input type="radio" name="hx-prov" value="gemini"> Google Gemini</label></div>' +
       '<p class="mu">Kurumunuzun kendi sağlayıcı hesabı kullanılır; kullanım ücreti doğrudan sağlayıcıya ödenir.</p></section>' +
@@ -71,12 +82,12 @@
       '<label>Standart model (öneri, düzeltme, soru-cevap)<input type="text" id="hx-m-default" spellcheck="false"></label>' +
       '<label>Hızlı model (kısa işler)<input type="text" id="hx-m-quick" spellcheck="false"></label>' +
       '<label>Ses tanıma modeli (mikrofonla soru)<input type="text" id="hx-m-stt" spellcheck="false"></label></div>' +
-      '<div class="hx-row"><button type="button" id="hx-msave">Model adlarını kaydet</button><button type="button" id="hx-mreset">Varsayılana dön</button></div><p id="hx-mres" class="mu" role="status"></p></details>' +
-      '<section id="hx-yt"><h3>Ücretsiz video araması (YouTube)</h3>' +
+      '<div class="hx-row"><button type="button" id="hx-msave">Model adlarını kaydet</button><button type="button" id="hx-mreset">Varsayılana dön</button></div><p id="hx-mres" class="mu" role="status"></p></details></div>' +
+      '<div class="hx-pane" id="hx-p-video"><section id="hx-yt"><h3>Ücretsiz video araması (YouTube)</h3>' +
       '<p class="mu">Ücretsiz Google (Gemini) anahtarında web araması kapalıdır. Buraya ücretsiz bir YouTube Data API anahtarı girerseniz uygulama videoyu doğrudan YouTube’da arar (günde 100 arama, kart gerekmez).</p>' +
       '<div class="hx-row"><input type="password" id="hx-ykey" autocomplete="off" spellcheck="false" aria-label="YouTube Data API anahtarı" placeholder="YouTube anahtarını buraya yapıştırın"><button type="button" id="hx-ysave">Kaydet ve dene</button><button type="button" id="hx-yclear">Sil</button></div>' +
-      '<p id="hx-ystate" class="mu" role="status"></p><p><a href="#" id="hx-ylink1">1. YouTube Data API’yi etkinleştir</a> · <a href="#" id="hx-ylink2">2. Anahtar oluştur</a></p></section>' +
-      '<section id="hx-vsec"><h3>Doğal ses (isteğe bağlı)</h3>' +
+      '<p id="hx-ystate" class="mu" role="status"></p><p><a href="#" id="hx-ylink1">1. YouTube Data API’yi etkinleştir</a> · <a href="#" id="hx-ylink2">2. Anahtar oluştur</a></p></section>' + REF + '</div>' +
+      '<div class="hx-pane" id="hx-p-ses"><section id="hx-vsec"><h3>Doğal ses (isteğe bağlı)</h3>' +
       '<p class="mu">Cihazın kendi sesi robot gibi duyulabilir. Daha doğal bir anlatım için iki seçenek var; seminer onay ekranındaki “Ses” listesinden “Doğal ses”i seçince devreye girer.</p>' +
       '<div role="radiogroup" aria-label="Ses kaynağı"><label class="hx-radio"><input type="radio" name="hx-veng" value="local"> <span><b>Bu bilgisayarda çalışan ses</b>: ücretsiz, sınırsız, internetsiz. Bir kez indirilir.</span></label>' +
       '<label class="hx-radio"><input type="radio" name="hx-veng" value="gemini"> <span><b>Google bulut sesi</b>: Gemini anahtarı gerekir, metin Google’a gönderilir. Ücretsiz anahtarda günlük sınır vardır.</span></label></div>' +
@@ -89,14 +100,10 @@
       '<div class="hx-row" id="hx-vkeybox"><input type="password" id="hx-vkey" autocomplete="off" spellcheck="false" aria-label="Google (Gemini) API anahtarı" placeholder="Google (Gemini) anahtarı"><button type="button" id="hx-vkeysave">Kaydet</button></div>' +
       '<p id="hx-vstate" class="mu" role="status"></p>' +
       '<details id="hx-vadv"><summary>Gelişmiş: konuşma modeli</summary><div class="hx-grid"><label>Konuşma modeli adı<input type="text" id="hx-m-tts" spellcheck="false"></label></div>' +
-      '<div class="hx-row"><button type="button" id="hx-vmsave">Kaydet</button><button type="button" id="hx-vmreset">Varsayılana dön</button></div></details></div><p id="hx-ltres" class="mu" role="status"></p></section>' +
-      '<details id="hx-refd"><summary>Gelişmiş: YouTube videosu açılmıyorsa</summary>' +
-      '<p class="mu">Video “Hata 153” ya da “Bu video oynatılamıyor” diyorsa YouTube, gömülü oynatıcıdan bir site adresi (Referer) bekliyor olabilir. Önce boş bırakın; sorun sürerse kurumunuzun https:// ile başlayan bir adresini yazın (örneğin https://kurumunuz.org). Kaydedince videoyu yeniden açın.</p>' +
-      '<div class="hx-row"><input type="text" id="hx-referer" spellcheck="false" aria-label="Referer adresi" placeholder="https://kurumunuz.org"><button type="button" id="hx-refsave">Kaydet</button></div><p id="hx-refres" class="mu" role="status"></p></details>' +
-      '<section id="hx-extra"></section>' +
-      '<section><h3>Gizlilik</h3><p class="mu">Kayıtlar (paketler, onaylar, dönemler) yalnızca bu bilgisayarda tutulur. Konu metinleri, soruların ve sesli soruların kaydı seçtiğiniz yapay zekâ sağlayıcısına gönderilir. API anahtarı bu bilgisayarda şifreli saklanır ve ekrana geri getirilmez.</p></section>' +
-      '<p class="mu hx-info" id="hx-info"></p>' +
-      '<div class="hx-row"><button value="close" class="m" id="hx-close">Kapat</button></div>';
+      '<div class="hx-row"><button type="button" id="hx-vmsave">Kaydet</button><button type="button" id="hx-vmreset">Varsayılana dön</button></div></details></div><p id="hx-ltres" class="mu" role="status"></p></section><section id="hx-extra"></section></div>' +
+      '<div class="hx-pane" id="hx-p-hak"><section><h3>Gizlilik</h3><p class="mu">Kayıtlar (paketler, onaylar, dönemler) yalnızca bu bilgisayarda tutulur. Konu metinleri, soruların ve sesli soruların kaydı seçtiğiniz yapay zekâ sağlayıcısına gönderilir. API anahtarı bu bilgisayarda şifreli saklanır ve ekrana geri getirilmez.</p></section>' +
+      '<section><h3>Sürüm ve kayıt klasörü</h3><p class="mu hx-info" id="hx-info"></p></section></div></div></div>' +
+      '<div class="hx-row hx-foot"><button value="close" class="m" id="hx-close">Kapat</button></div>';
     dlg.appendChild(f); document.body.appendChild(dlg);
     info = $('hx-info');
     f.querySelectorAll('input[name=hx-prov]').forEach(function (r) {
@@ -126,12 +133,17 @@
     $('hx-ysave').onclick = saveYt; $('hx-ykey').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); saveYt(); } };
     $('hx-yclear').onclick = async function () { try { S = await call('keyClear', ['youtube']); paintYt(); } catch (e) { ysay('hx-bad', e.message || 'Silinemedi.'); } };
     [['hx-ylink1', 'https://console.cloud.google.com/apis/library/youtube.googleapis.com'], ['hx-ylink2', 'https://console.cloud.google.com/apis/credentials']].forEach(function (x) { $(x[0]).onclick = function (e) { e.preventDefault(); if (window.host.openExternal) window.host.openExternal(x[1]); }; });
-    dlg.addEventListener('close', function () { if (testing && HX.tts) HX.tts.stop(); testing = false; });
-    // Renkler ve logo, Sistem kontrolü: pencerenin en üstünde iki büyük düğme (host-look.js ve host-diag.js ekler)
-    (HX.quick || []).forEach(function (q) {
-      var b = el('button', { type: 'button', id: q.id }); b.innerHTML = q.icon; var t = el('span'); t.appendChild(el('b', null, q.title)); t.appendChild(el('small', null, q.note)); b.appendChild(t);
-      b.onclick = function () { dlg.close(); q.open(); }; $('hx-quick').appendChild(b);
+    dlg.addEventListener('close', function () { if (testing && HX.tts) HX.tts.stop(); testing = false; leave(); });
+    // Sol menü: programın kendi bölümleri ve diğer betiklerin eklediği bölümler (Salon modu, Renkler ve logo, Sistem kontrolü)
+    PANES = [{ id: 'hx-nav-ai', title: 'Yapay zekâ', box: $('hx-p-ai'), icon: '<path d="M12 3.5 13.900 9 19.500 11l-5.600 2L12 18.500 10.100 13 4.500 11l5.600-2Z"/><path d="M18.500 16.500v4M16.500 18.500h4"/>' },
+      { id: 'hx-nav-ses', title: 'Ses', box: $('hx-p-ses'), icon: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>' },
+      { id: 'hx-nav-video', title: 'Video', box: $('hx-p-video'), icon: '<rect x="3" y="5.500" width="18" height="13" rx="2.500"/><path d="m10.300 9.300 4.700 2.700-4.700 2.700Z"/>' }]
+      .concat(HX.quick || [], [{ id: 'hx-nav-hak', title: 'Gizlilik ve sürüm', box: $('hx-p-hak'), icon: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 7.800v.1"/>' }]);
+    PANES.forEach(function (q) {
+      var b = el('button', { type: 'button', id: q.id, role: 'tab', 'aria-selected': 'false' }); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' + q.icon + '</g></svg>'; b.appendChild(el('span', null, q.title));
+      b.onclick = function () { select(q); }; q.btn = b; $('hx-nav').appendChild(b); if (q.box) q.box.hidden = true;
     });
+    $('hx-nav').onkeydown = function (e) { var d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault(); var i = PANES.indexOf(NOW) + d; if (PANES[i]) { select(PANES[i]); PANES[i].btn.focus(); } };
     if (HX.extraSettings) HX.extraSettings($('hx-extra'), { call: call, get: function () { return S; }, reload: load });
   }
 
@@ -268,13 +280,14 @@
     catch (e) { $('hx-mres').className = 'hx-bad'; $('hx-mres').textContent = e.message || 'Yüklenemedi.'; }
   }
 
-  async function openDlg() {
+  async function openDlg(pane) {
     if (!dlg) build();
     try { await load(); } catch (e) { /* eski değerle aç */ }
     if (!S) return;
     paintAll();
     try { var a = await call('appInfo'); info.textContent = 'Sürüm ' + (a.version || '?') + ' · Kayıt klasörü: ' + (a.dataDir || '?'); } catch (e) { info.textContent = ''; }
     if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+    var want = typeof pane === 'string' ? pane : S.hasKey[S.settings.provider] ? last : 'hx-nav-ai'; select(PANES.filter(function (q) { return q.id === want; })[0] || PANES[0]);
     var k = $('hx-key'); if (k && !S.hasKey[S.settings.provider]) k.focus();
   }
   HX.openSettings = openDlg;
@@ -285,7 +298,7 @@
     refresh().then(function () {
       var first = false;
       try { first = !localStorage.getItem('hx:seen'); if (first) localStorage.setItem('hx:seen', '1'); } catch (e) { first = false; }
-      if (first && S && !S.hasKey[S.settings.provider]) openDlg();
+      if (first && S && !S.hasKey[S.settings.provider]) (HX.acilisBitti || Promise.resolve()).then(function () { openDlg(); });
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
