@@ -3,6 +3,7 @@
 // ok: true  → video var ve gömülebilir; false → yok/gömülemez; null → denetlenemedi (çevrimdışı vb.)
 const ID_RE = /(?:youtu\.be\/|[?&]v=|\/embed\/)([\w-]{11})(?![\w-])/;
 
+const { agMetni } = require('./ai/util');
 function videoId(u) { const m = ID_RE.exec(String(u || '')); return m ? m[1] : ''; }
 
 async function checkOne(url, fetchImpl, timeoutMs, base) {
@@ -24,7 +25,7 @@ async function checkOne(url, fetchImpl, timeoutMs, base) {
 
 async function checkVideos(urls, fetchImpl, opts) {
   const list = (Array.isArray(urls) ? urls : []).slice(0, 8).map(String);
-  return Promise.all(list.map((u) => checkOne(u, fetchImpl, (opts && opts.timeoutMs) || 8000, opts && opts.base)));
+  return Promise.all(list.map((u) => checkOne(u, fetchImpl, (opts && opts.timeoutMs) || 20000, opts && opts.base)));
 }
 
 // --- YouTube Data API v3 ile arama (ücretsiz anahtar; günde 100 arama) ---
@@ -40,13 +41,17 @@ function ytError(status, j) {
   if (status === 400 || status === 401 || status === 403) return mk('auth', 'YouTube anahtarı kabul edilmedi. Ayarlar’daki “Ücretsiz video araması” anahtarını kontrol edin.');
   return mk('provider_error', 'YouTube araması yapılamadı (' + status + ').');
 }
-async function ytGet(path, params, key, fetchImpl, base) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+async function ytGet(path, params, key, fetchImpl, base, ikinci) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
   try {
     let r, raw;
     // Anahtar adres yerine başlıkta gider; adres günlüğe düşse bile anahtar görünmez.
     try { r = await fetchImpl((base || 'https://www.googleapis.com') + '/youtube/v3/' + path + '?' + new URLSearchParams(params), { headers: { 'x-goog-api-key': key }, signal: ctl.signal }); raw = await r.text(); }
-    catch (e) { throw Object.assign(new Error('YouTube’a ulaşılamadı. İnternet bağlantınızı kontrol edin.'), { code: 'network' }); }
+    catch (e) {
+      if (!ikinci && !ctl.signal.aborted) return await ytGet(path, params, key, fetchImpl, base, true);  // kopan bağlantıda bir kez daha
+      const k = agMetni(e); throw ctl.signal.aborted ? Object.assign(new Error('Bağlantı yavaş olduğu için YouTube zamanında yanıt vermedi. Yeniden deneyin.'), { code: 'timeout' })
+        : Object.assign(new Error('YouTube’a ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.' + (k ? ' (' + k + ')' : '')), { code: 'network' });
+    }
     let j = null; try { j = JSON.parse(raw); } catch (e) { /* metin */ }
     if (!r.ok || !j) throw ytError(r.status, j);
     return j;

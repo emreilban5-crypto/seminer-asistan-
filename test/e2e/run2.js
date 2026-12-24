@@ -85,11 +85,13 @@ async function mikrofon(T) {
   const startSem = async (page) => { await page.click('[data-row="soy"] button'); await page.waitForSelector('#go'); await page.click('#go'); await page.waitForSelector('#st', { timeout: 10000 }); };
 
   if (ONLY.includes('G')) {
+    ok('G sesli soru açık gelir', w.core.settings.get().mikrofon === true && w.core.settings.get().soruAI === true); await p.click('#hx-open'); await p.click('#hx-nav-hak'); ok('G ayar sesin nereye gideceğini söyler', await p.isChecked('#hx-sai1') && await p.isChecked('#hx-mik') && /ses kaydı yazıya çevrilmek için yapay zekâ sağlayıcısına gider/.test(await txt(p, '#hx-p-hak')) && /18 yaşından küçük/.test(await txt(p, '#hx-p-hak')));
+    await p.uncheck('#hx-mik'); await waitTxt(p, '#hx-mikst', 'Kapatıldı'); await p.click('#hx-close');
     await startSem(p); await T.toEnd(p); await p.click('#qb');
-    // mikrofonla soru kapalı gelir: düğme yok, tarayıcının ses tanıması görünmez, kayıt istenmez, çekirdek de reddeder
-    ok('G mikrofon varsayılan kapalı: düğme yok, yalnızca yazarak', !(await p.$('#qm')) && !!(await p.$('#qi')) && /merak ettiğinizi yazarak sorun/.test(await txt(p, '#qa')) && !/mikrofon/i.test(await txt(p, '#qa')), await txt(p, '#qa'));
+    // kapatılınca: düğme yok, tarayıcının ses tanıması görünmez, kayıt istenmez, çekirdek de reddeder
+    ok('G mikrofon kapatılınca: düğme yok, yalnızca yazarak', !(await p.$('#qm')) && !!(await p.$('#qi')) && /merak ettiğinizi yazarak sorun/.test(await txt(p, '#qa')) && !/mikrofon/i.test(await txt(p, '#qa')), await txt(p, '#qa'));
     ok('G kapalıyken ses tanıma sayfada yok, çekirdek sesi göndermez', await p.evaluate(async () => window.SpeechRecognition === undefined && window.webkitSpeechRecognition === undefined && (await window.host.rpc('sttTranscribe', [{ audio: new Uint8Array([1, 2, 3]), mime: 'audio/wav' }])).error.code === 'mic_off') && !(w.transcribeReqs || 0));
-    await p.click('#hx-open'); await p.click('#hx-sys-open'); ok('G sistem kontrolünde mikrofon denemesi de gizli', !(await p.isVisible('#hx-sys-mic')) && await p.isVisible('#hx-sys-spk')); await p.click('#hx-nav-hak'); ok('G ayar kapalı görünür ve sesin nereye gideceğini söyler', !(await p.isChecked('#hx-mik')) && /ses kaydı alınmaz, hiçbir yere gönderilmez/.test(await txt(p, '#hx-p-hak')) && /18 yaşından küçük/.test(await txt(p, '#hx-p-hak')));
+    await p.click('#hx-open'); await p.click('#hx-sys-open'); ok('G sistem kontrolünde mikrofon denemesi de gizli', !(await p.isVisible('#hx-sys-mic')) && await p.isVisible('#hx-sys-spk')); await p.click('#hx-nav-hak'); ok('G ayar kapalı görünür', !(await p.isChecked('#hx-mik')) && /ses kaydı alınmaz, hiçbir yere gönderilmez/.test(await txt(p, '#hx-p-hak')));
     await p.check('#hx-mik'); await waitTxt(p, '#hx-mikst', 'Açıldı'); await p.click('#hx-close'); ok('G ayar kaydedildi', w.core.settings.get().mikrofon === true); await p.click('#qc'); await p.click('#qb'); await p.waitForSelector('#qm');
     const t0 = w.transcribeReqs || 0;
     await p.click('#qm');

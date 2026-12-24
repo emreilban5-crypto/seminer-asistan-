@@ -523,7 +523,7 @@ var QA_OFF="Bu soru bugünkü konumuzun dışında. Konumuzla ilgili bir sorunuz
 function qaOff(t){return/^[^a-z]*konu[^a-z]{0,3}disi(?![a-z])/.test(fold(t))}
 function ask(q){q=(q||"").trim();if(!q)return;var o=$("#qa2");if(!o)return;o.textContent="Düşünüyorum, internete de bakıyorum…";
  getS().then(function(smp){if(!smp){o.textContent="Soru-cevap bu ortamda kullanılamıyor.";return}
-  var P=qaPrompt(q);return(window.__hx&&window.__hx.qa?window.__hx.qa(P,q,CT&&CT.t,(S||[]).filter(function(s){return!s.k&&s.t}).map(function(s){return s.t})):smp(P.replace("{{INTERNET}}","(yok)"),{cache:false})).then(function(r){if(!o.isConnected)return;var an=qaOff(r.text)?QA_OFF:cleanAns(r.text);o.textContent=an;stop();say(an,function(){},tok,true)})}).catch(function(e){o.textContent=(e&&e.code==="rate_limited")?"Çok fazla istek gönderildi; biraz bekleyip tekrar deneyin.":"Cevap alınamadı."})}
+  var P=qaPrompt(q);return(window.__hx&&window.__hx.qa?window.__hx.qa(P,q,CT&&CT.t,(S||[]).filter(function(s){return!s.k&&s.t}).map(function(s){return s.t})):smp(P.replace("{{INTERNET}}","(yok)"),{cache:false})).then(function(r){if(!o.isConnected)return;var an=qaOff(r.text)?QA_OFF:cleanAns(r.text);o.textContent=an;stop();say(an,function(){},tok,true)})}).catch(function(e){o.textContent=(e&&e.code==="rate_limited")?"Çok fazla istek gönderildi; biraz bekleyip tekrar deneyin.":(e&&(e.code==="network"||e.code==="timeout"))?"İnternet yavaş ya da kapalı görünüyor, cevap gelmedi. Soruyu yeniden sorun.":(e&&e.code==="quota")?"Bugünkü soru hakkı doldu; şu anda cevap alınamıyor.":"Cevap alınamadı."})}
 document.addEventListener("click",function(e){var t=e.target.id;
  if(t==="gr")geri();if(t==="ps")duraklat();
  if(t==="st"){stop();home()}
@@ -537,7 +537,7 @@ if(window.__hx)window.__hx.ctl={state:function(){return{view:view,cur:cur,k:(S&&
  /* yarışma adımları: söyle (öncekini keser), geri say, “ileri” ne yapsın, slayta geç */
  say:function(t,cb){stop();var my=tok;say(t,function(){if(my===tok&&cb)cb()},my)},
  count:function(n,show,cb){clearInterval(tm);var my=tok;show(n);tm=setInterval(function(){if(my!==tok)return;n--;show(Math.max(0,n));if(n<=0){clearInterval(tm);cb()}},1000)},
- onNext:function(f){QE=f},quiet:stop,go:function(i){play(i)},kapanis:function(){play(S.length-1,true)},yazarakSor:function(){play(S.length-1,true);qaOpen()},
+ onNext:function(f){QE=f},quiet:stop,go:function(i){play(i)},kapanis:function(){play(S.length-1,true)},soruSor:qaOpen,
  /* hazır soru-cevap ve özet */
  paket:function(id){return Promise.resolve(getPkg(id))},scUret:scUret,takvim:function(t){return WKS[t]||[]},konu:function(id){return TOP[id]},
  /* menü ve dönemler */

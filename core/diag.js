@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { checkVideos } = require('./video');
-const { PROVIDER_NAMES } = require('./ai/util');
+const { PROVIDER_NAMES, agMetni } = require('./ai/util');
 
 const HINTS = {
   no_key: 'Ayarlar’dan API anahtarını ekleyin.',
@@ -87,23 +87,21 @@ function createDiag(d) {
     {
       id: 'net', title: 'İnternet ve sağlayıcıya erişim',
       async run() {
-        const st = d.settings.get(), hosts = [st.provider];
-        if (d.secrets.has('gemini') && st.provider !== 'gemini') hosts.push('gemini');
-        const out = [];
-        for (const p of hosts) {
-          const url = (st.baseUrl && st.baseUrl[p]) || '';
-          const t0 = Date.now(), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 10000);
-          try {
-            const r = await fetchOf()(url, { signal: ctl.signal });
-            try { await r.arrayBuffer(); } catch (e) { /* gövde önemsiz */ }
-            out.push((PROVIDER_NAMES[p] || p) + ' sunucusuna ulaşıldı (' + (Date.now() - t0) + ' ms)');
-          } catch (e) {
-            clearTimeout(tm);
-            return res('fail', (PROVIDER_NAMES[p] || p) + ' sunucusuna ulaşılamadı: ' + short(e && (e.cause && e.cause.code || e.name === 'AbortError' && 'zaman aşımı' || e.message), 80), HINTS.network, { code: 'network' });
-          }
-          clearTimeout(tm);
-        }
-        return res('ok', out.join(' · '));
+        // Programın bağlandığı adresler tek tek denenir; rapor hangisine ulaşılamadığını ve kısa hata kodunu yazar.
+        const st = d.settings.get(), saglayici = [st.provider], UA = { 'User-Agent': 'SeminerAsistani/1.0 (masaustu egitim uygulamasi)' };
+        if (d.secrets.has('gemini') && st.provider !== 'gemini') saglayici.push('gemini');
+        const L = saglayici.map((p) => ({ ad: PROVIDER_NAMES[p] || p, url: (st.baseUrl && st.baseUrl[p]) || '', ana: true }));
+        L.push({ ad: 'Görsel arşivi', url: 'https://commons.wikimedia.org/w/api.php?action=query&meta=siteinfo&format=json' }, { ad: 'Görsel dosyaları', url: 'https://upload.wikimedia.org/robots.txt' });
+        if (d.secrets.has('youtube')) L.push({ ad: 'YouTube araması', url: 'https://www.googleapis.com/discovery/v1/apis?name=youtube' });
+        await Promise.all(L.map(async (x) => {
+          const t0 = Date.now(), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
+          try { const r = await fetchOf()(x.url, { signal: ctl.signal, headers: UA }); x.ms = Date.now() - t0; try { await r.arrayBuffer(); } catch (e) { /* gövde önemsiz */ } }
+          catch (e) { x.hata = short(agMetni(e) || (e && e.name === 'AbortError' && 'zaman aşımı') || (e && e.message), 80); } finally { clearTimeout(tm); }
+        }));
+        const yok = L.filter((x) => x.hata), out = L.map((x) => (x.hata ? x.ad + ' sunucusuna ulaşılamadı: ' + x.hata : x.ad + ' sunucusuna ulaşıldı (' + x.ms + ' ms)')).join(' · ') + (fetchOf().yol && fetchOf().yol() === 'tarayici' ? ' · yedek bağlantı yolu kullanılıyor' : '');
+        if (!yok.length) return res('ok', out);
+        if (yok.some((x) => x.ana)) return res('fail', out, (yok.length < L.length ? 'İnternet var ama yapay zekâ sunucusuna ulaşılamıyor. ' : '') + HINTS.network, { code: 'network' });
+        return res('warn', out, 'İnternet var ama ' + yok.map((x) => x.ad.toLocaleLowerCase('tr').replace('youtube', 'YouTube')).join(' ve ') + ' bu ağda açılmıyor. Başka bir internetle deneyin ya da görseli ve video bağlantısını kendiniz ekleyin.');
       },
     },
     {
@@ -148,7 +146,7 @@ function createDiag(d) {
     {
       id: 'stt', title: 'Ses tanıma (mikrofonla soru için)', needs: ['keys', 'net'], paid: true,
       async run() {
-        if (d.settings.get().mikrofon !== true) return res('ok', 'Mikrofonla soru kapalı; ses kaydı alınmaz ve gönderilmez. Sorular yazılarak sorulur.');
+        if (d.settings.get().mikrofon !== true || d.settings.get().soruAI !== true) return res('ok', 'Mikrofonla soru kapalı; ses kaydı alınmaz ve gönderilmez. Sorular yazılarak sorulur.');
         try {
           await d.ai.transcribe({ audio: silentWav(1000), mime: 'audio/wav' });
           return res('ok', 'Ses tanıma hizmeti yanıt verdi.');

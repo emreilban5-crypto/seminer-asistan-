@@ -30,7 +30,7 @@ function pick(text, keys, max) {
 async function webFacts(question, topic, fetchImpl, timeoutMs) {
   const q = [...new Set(words(String(question || '').slice(0, 400)))].slice(0, 8), t = [...new Set(words(String(topic || '').slice(0, 150)))].slice(0, 6);
   if (!q.length && !t.length) return [];
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeoutMs || 7000);
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeoutMs || 9000);
   const intro = (s, n) => getJson(fetchImpl, { generator: 'search', gsrsearch: s, gsrlimit: String(n), gsrnamespace: '0', prop: 'extracts', exintro: '1', explaintext: '1', exlimit: String(n) }, ac.signal).catch(() => []);
   try {
     let hits = q.length ? await intro(q.join(' '), 3) : [];

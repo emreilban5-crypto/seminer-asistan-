@@ -12,6 +12,8 @@ const UA = 'SeminerAsistani/1.0 (masaustu egitim uygulamasi)';
 const WIDTH = 1280;  // Wikimedia yalnızca belirli genişlikleri verir (…, 960, 1280, 1920)
 const MAX_FILE = 4 * 1024 * 1024;
 const FILE = /^[0-9a-f]{40}\.(jpg|png|webp)$/, KEY = /^[a-z0-9-]{1,80}$/, TOPIC = /^[A-Za-z0-9_\-.~]{1,120}$/;
+const { agMetni } = require('./ai/util');
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const bad = (message, code) => Object.assign(new Error(message), { code: code || 'invalid_argument' });
 
 function kind(b) {
@@ -86,7 +88,7 @@ function pickPrompt(title, slides, cands) {
 }
 
 // coll: kayıt koleksiyonu. Rapor fotoğrafları için ikinci bir örnek, ayrı klasör ve ayrı koleksiyonla açılır.
-function createImages({ dir, store, ai, fetchImpl, coll }) {
+function createImages({ dir, store, ai, fetchImpl, coll, tekrarMs = 1500, istekMs = 30000 }) {
   coll = coll || 'gorsel';
   const F = (u, o) => (fetchImpl || fetch)(u, o), jobs = {};
   const doc = (id) => { const r = store.get(coll + '/' + id); return (r.exists && r.data && r.data.items && typeof r.data.items === 'object') ? r.data.items : {}; };
@@ -108,10 +110,25 @@ function createImages({ dir, store, ai, fetchImpl, coll }) {
     for (const n of l) if (FILE.test(n) && !keep.has(n)) { try { fs.unlinkSync(path.join(dir, n)); } catch (e) { /* sonra silinir */ } }
   }
 
-  async function getJson(api, params, signal) {
-    const r = await F(api + '?' + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params }), { signal, headers: { 'User-Agent': UA, Accept: 'application/json' } });
-    if (!r.ok) throw new Error('http ' + r.status);
-    return ((await r.json()) || {}).query || {};
+  // Yavaş ya da kopan bağlantıda bir kez daha denenir.
+  async function getJson(api, params, signal, ikinci) {
+    const tek = AbortSignal.timeout(istekMs), s = signal ? AbortSignal.any([signal, tek]) : tek;  // takılan tek istek bütün aramayı bekletmez
+    try {
+      const r = await F(api + '?' + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params }), { signal: s, headers: { 'User-Agent': UA, Accept: 'application/json' } });
+      if (!r.ok) throw Object.assign(new Error('http ' + r.status), { http: r.status });
+      return ((await r.json()) || {}).query || {};
+    } catch (e) {
+      if (ikinci || (signal && signal.aborted) || (e.http && e.http !== 429 && e.http < 500)) throw e;
+      await bekle(e.http ? tekrarMs * 2 : tekrarMs); return getJson(api, params, signal, true);
+    }
+  }
+  // Neden ulaşılamadığını olduğu gibi söyler: her aksaklık “internet yok” demek değildir.
+  function nedenMsg(e, ne) {
+    const k = agMetni(e);
+    if (e && (e.http === 429 || e.http >= 500)) return bad('Görsel arşivi (Wikimedia) şu anda çok yoğun (' + e.http + '). İnternetinizde sorun yok; birkaç dakika sonra yeniden deneyin.', 'rate_limited');
+    if (e && e.http) return bad('Görsel arşivi (Wikimedia) isteği geri çevirdi (' + e.http + '). İnternetinizde sorun yok; biraz sonra yeniden deneyin ya da kendi görselinizi koyun.', 'provider_error');
+    if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) return bad('Bağlantı yavaş olduğu için ' + ne + ' zamanında gelmedi. Yeniden deneyin; bulunan görseller korunur.', 'timeout');
+    return bad('Görsel arşivine (Wikimedia) ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.' + (k ? ' (' + k + ')' : ''), 'network');
   }
   const INFO = { prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: String(WIDTH), iiextmetadatalanguage: 'tr', iiextmetadatafilter: 'License|LicenseShortName|Artist|ImageDescription|Restrictions' };
   const search = (q, signal) => getJson(COMMONS, { generator: 'search', gsrsearch: q + ' filetype:bitmap|drawing', gsrnamespace: '6', gsrlimit: '6', ...INFO }, signal)
@@ -129,21 +146,21 @@ function createImages({ dir, store, ai, fetchImpl, coll }) {
     return out;
   }
   async function download(c) {
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000);
     try {
       const r = await F(c.u, { signal: ac.signal, headers: { 'User-Agent': UA } });
-      if (!r.ok || Number(r.headers.get('content-length') || 0) > MAX_FILE) throw new Error('http ' + r.status);
+      if (!r.ok || Number(r.headers.get('content-length') || 0) > MAX_FILE) throw Object.assign(new Error('http ' + r.status), { http: r.status });
       return Buffer.from(await r.arrayBuffer());
     } finally { clearTimeout(tm); }
   }
   const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   // İlk indirilebilen adayı slayta koyar; kalanlar “Başka bul” için saklanır.
   // (Dosya yazma ve kayda geçirme aynı anda yapılır; yoksa başka bir işin temizliği henüz kayda girmemiş dosyayı silebilir.)
-  async function place(id, key, list, cap) {
+  async function place(id, key, list, cap, J) {
     const rest = list.slice();
     while (rest.length) {
       const c = rest.shift();
-      try { const b = await download(c); put(id, key, { f: write(b), by: 'auto', cap: c.cap !== undefined ? c.cap : cap, cr: c.cr, src: c.s, cur: c, more: rest.slice(0, 5) }); return true; } catch (e) { /* sıradaki aday */ }
+      try { const b = await download(c); put(id, key, { f: write(b), by: 'auto', cap: c.cap !== undefined ? c.cap : cap, cr: c.cr, src: c.s, cur: c, more: rest.slice(0, 5) }); return true; } catch (e) { if (J) J.son = e;  /* sıradaki aday */ }
     }
     return false;
   }
@@ -160,14 +177,14 @@ function createImages({ dir, store, ai, fetchImpl, coll }) {
       const pl = await ai.run({ id: 'gplan-' + id, input: planPrompt(ttl, sl), opts: { tier: 'quick', json: true, maxTokens: 4000 } });
       const want = sl.map(() => ({ m: [], a: [] })), L = pl.value && (Array.isArray(pl.value) ? pl.value : pl.value.slaytlar);
       for (const x of Array.isArray(L) ? L : []) { const w = want[Number(x && x.no) - 1]; if (!w) continue; const li = (v) => (Array.isArray(v) ? v : [v]).map((y) => clean(y, 100).replace(/[|#<>[\]{}]/g, ' ').trim()).filter(Boolean).slice(0, 2); w.m = li(x.madde); w.a = li(x.ara); }
-      J.stage = 'search'; tm = setTimeout(() => ac.abort(), 45000);
-      let reach = 0, tried = 0;
-      const lead1 = async () => { const t = [...new Set(want.flatMap((w) => w.m))]; if (!t.length) return {}; tried++; try { const r = await lead(t, ac.signal); reach++; return r; } catch (e) { return {}; } };
+      J.stage = 'search'; tm = setTimeout(() => ac.abort(), 150000);
+      let reach = 0, tried = 0, son = null;
+      const lead1 = async () => { const t = [...new Set(want.flatMap((w) => w.m))]; if (!t.length) return {}; tried++; try { const r = await lead(t, ac.signal); reach++; return r; } catch (e) { son = e; return {}; } };
       const heads = await lead1(), found = sl.map((_, i) => want[i].m.map((t) => heads[t]).filter(Boolean)), Q = [];
       want.forEach((w, i) => w.a.forEach((q) => Q.push([i, q])));
       const memo = {};
-      await Promise.all([0, 1, 2].map(async () => { while (Q.length) { const [i, q] = Q.shift(); tried++; try { found[i].push(...await (memo[q] = memo[q] || search(q, ac.signal))); reach++; } catch (e) { /* bu arama olmadı */ } } }));
-      if (tried && !reach) throw bad('Görsel arşivine (Wikimedia) ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.', 'network');
+      await Promise.all([0, 1, 2].map(async () => { while (Q.length) { const [i, q] = Q.shift(); tried++; try { found[i].push(...await (memo[q] = memo[q] || search(q, ac.signal))); reach++; } catch (e) { son = e;  /* bu arama olmadı */ } } }));
+      if (tried && !reach) throw nedenMsg(son, 'arama sonucu');
       let no = 0; const byNo = {};
       const cands = found.map((l) => { const seen = new Set(); return l.filter((c) => !seen.has(c.u) && seen.add(c.u)).slice(0, 9).map((c) => { const x = { ...c, no: ++no }; byNo[no] = x; return x; }); });
       J.stage = 'pick';
@@ -181,7 +198,8 @@ function createImages({ dir, store, ai, fetchImpl, coll }) {
       }
       J.done = 0; J.total = todo.length;
       const run = todo.slice();
-      await Promise.all([0, 1].map(async () => { while (run.length) { const t = run.shift(); if (doc(id)[sl[t.i].key]) { J.done++; continue; } if (await place(id, sl[t.i].key, t.l, t.cap)) J.added++; J.done++; } }));
+      await Promise.all([0, 1].map(async () => { while (run.length) { const t = run.shift(); if (doc(id)[sl[t.i].key]) { J.done++; continue; } if (await place(id, sl[t.i].key, t.l, t.cap, J)) J.added++; J.done++; } }));
+      if (todo.length && !J.added && J.son) throw nedenMsg(J.son, 'görseller');  // bulundu ama indirilemedi
       J.stage = 'done'; J.run = false;
       return state(id);
     } catch (e) { J.run = false; J.err = { code: e.code || 'error', message: e.message || 'Görsel bulunamadı.' }; throw e; } finally { clearTimeout(tm); }

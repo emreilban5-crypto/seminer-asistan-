@@ -29,8 +29,9 @@ function createSettings({ file, providerDefaults }) {
     tts: { gemini: providerDefaults.gemini.tts.model },
     voice: { name: providerDefaults.gemini.tts.defaultVoice, engine: 'gemini', local: 'F1' },  // engine: gemini (bulut) | local (bu bilgisayarda)
     salon: { start: false, ses: 1 },  // salon modu: seminer bu modda başlasın mı; salon sesi 0 normal, 1 güçlü, 2 çok güçlü
-    mikrofon: false,  // mikrofonla soru: kapalıyken ses kaydı alınmaz ve hiçbir yere gönderilmez (denetim core/index.js’te)
-    soruAI: false,  // seminer sonunda yazılan soruyu yapay zekâya sorma: kapalıyken yalnızca hazır sorular kullanılır (denetim core/index.js’te)
+    soruAI: true,  // seminer sonunda soruları yapay zekâ cevaplar; kapalıyken yalnızca hazır sorular kullanılır (denetim core/index.js’te)
+    mikrofon: true,  // sorular sesle de sorulabilir; kapalıyken ses kaydı alınmaz ve hiçbir yere gönderilmez (denetim core/index.js’te)
+    soruSur: 2,  // 2: sesli soru düzeni (0.9.2). Daha eski ayar dosyalarında iki seçenek bir kez açılır
     rapor: { il: '', ilce: '' },  // faaliyet raporunda son seçilen il ve ilçe
     look: { ...THEME.DEFAULT },  // görünüm: renk düzeni, açık/koyu, kendi renkleri, kurum adı
   });
@@ -49,12 +50,17 @@ function createSettings({ file, providerDefaults }) {
   cur.look = THEME.norm(cur.look);  // bozuk ya da tanınmayan görünüm ayarı programı kilitlemesin
   return cur;
   };
-  let cur = duzelt(merge(base(), readJson(file, {})));
+  const oku = () => {
+    const h = readJson(file, {}), c = duzelt(merge(base(), h));
+    if (!h || h.soruSur !== 2) { c.soruAI = c.mikrofon = true; c.soruSur = 2; }  // 0.8.1 ve 0.9.0 bunları kapalı yazmıştı
+    return c;
+  };
+  let cur = oku();
   return {
     get() { return JSON.parse(JSON.stringify(cur)); },
-    reload() { cur = duzelt(merge(base(), readJson(file, {}))); },  // yedek geri yüklenince
+    reload() { cur = oku(); },  // yedek geri yüklenince
     patch(p) {
-      const next = merge(cur, p || {});
+      const next = merge(cur, p || {}); next.soruSur = 2;
       if (!PROVIDERS.includes(next.provider)) throw Object.assign(new Error('Geçersiz sağlayıcı.'), { code: 'invalid_argument' });
       for (const pr of PROVIDERS) for (const t of TIERS) {
         const v = next.models[pr][t];

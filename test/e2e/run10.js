@@ -200,6 +200,18 @@ async function salon(T) {
   } finally { await c.close(); await w.close(); }
 }
 
+// Varsayılan düzen: onay ekranında hazır soru kutusu yok; seminer bitince “Soru sor” kendiliğinden açılır, soru sesle sorulur, konu dışı geri çevrilir
+async function otoSoru(T, c, w) {
+  const { ok, txt, waitTxt, open } = T; w.core.settings.patch({ soruAI: true, mikrofon: true }); await c.grantPermissions(['microphone']);
+  const p = await open(c, w.url); await p.click('[data-id=kizil]'); await p.waitForSelector('#go'); ok('T varsayılan düzende onay ekranında hazır soru kutusu yok', !(await p.isVisible('#hx-soru')) && !(await p.$('#hx-sok')) && !(await p.evaluate(() => window.__hx.withExtra([]).some((x) => /Bugünün hedefi/.test(x.n)))));
+  await p.fill('#vu', ''); if (await p.$('#hx-tn')) await p.selectOption('#hx-tn', '0'); await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#qa', { timeout: 90000 });
+  ok('T seminer bitince “Soru sor” hiçbir tuşa basmadan açılır, Mikrofon düğmesi hazır', (await txt(p, '#qb')) === 'Soru sor' && (await txt(p, '#qm')) === 'Mikrofon' && !(await p.$('#hx-sp')) && await p.isVisible('#hx-kn'));
+  await p.click('#qm'); await p.waitForFunction(() => document.querySelector('#qi').value.length > 0, null, { timeout: 25000 }); await waitTxt(p, '#qa2', 'Bu olay 1919', 15000); ok('T sesle sorulan soru cevaplanır ve okunur', (await p.inputValue('#qi')) === w.ai.transcript && /Bu olay 1919/.test(await p.evaluate(() => window.__spoken.slice(-3).join(' '))));
+  w.ai.transcript = 'Bana köfte tarifi verir misin?'; await p.click('#qm'); await waitTxt(p, '#qa2', '^Bu soru bugünkü konumuzun dışında', 25000); ok('T sesle sorulan konu dışı soruya cevap verilmez', !/köfte|1919/.test(await txt(p, '#qa2'))); w.ai.transcript = 'Kurtuluş Savaşı ne zaman başladı?';
+  w.ai.fail = { status: 503, body: { error: { message: 'x' } } }; await p.fill('#qi', 'Kızılelma nedir?'); await p.click('#qs'); await waitTxt(p, '#qa2', 'Cevap alınamadı|cevap gelmedi', 20000); w.ai.fail = null; await p.click('#qs'); await waitTxt(p, '#qa2', 'Bu olay 1919', 15000); ok('T cevap alınamazsa söylenir, yeniden sorulunca cevaplanır', true);
+  await p.close(); w.core.settings.patch({ soruAI: false });
+}
+
 // Hiçbir tuşa basılmadan baştan sona: sayfalar, yarışma, kapanış ve hazır sorular; sonra başkan özeti
 async function otomatik(T) {
   const { ok, txt, waitTxt, open, startWorld, sleep } = T, w = await startWorld({ soruAI: false }), c = await kur(T, w), S = w.core.store;
@@ -231,7 +243,8 @@ async function otomatik(T) {
     const pk = S.get('packages/soy').data; delete pk.sc; S.set('packages/soy', pk); w.core.settings.patch({ provider: 'openai' }); w.core.secrets.set('openai', T.KEY); await p.reload(); await p.waitForSelector('.wkc'); await p.click('[data-id=soy]'); await p.waitForSelector('#hx-suret'); await p.click('#hx-suret'); await waitTxt(p, '#hx-sqs', '6 soru hazırlandı', 20000);
     ok('T soruları olmayan pakete sorular hazırlanır; kaynağı anan ve sayısı uydurma olanlar elenir, onay beklenir', S.get('sorular/soy').data.yeni.length === 6 && !(await p.isChecked('#hx-sok')) && !S.get('packages/soy').data.sc, S.get('sorular/soy').data);
     // yapay zekâya soru: yalnızca Ayarlar’dan açılırsa
-    await p.click('#hx-open'); await p.click('#hx-nav-hak'); ok('T yapay zekâya soru varsayılan kapalı, mikrofon seçeneği de görünmez', !(await p.isChecked('#hx-sai1')) && !(await p.isVisible('#hx-mik'))); await p.check('#hx-sai1'); await waitTxt(p, '#hx-saist', 'Açıldı'); ok('T açılınca kaydedilir', w.core.settings.get().soruAI === true && await p.isVisible('#hx-mik')); await p.uncheck('#hx-sai1'); await waitTxt(p, '#hx-saist', 'Kapatıldı'); ok('T kapatılınca kaydedilir', w.core.settings.get().soruAI === false); await p.click('#hx-close');
+    await p.click('#hx-open'); await p.click('#hx-nav-hak'); ok('T yapay zekâya soru kapalıyken mikrofon seçeneği de görünmez', !(await p.isChecked('#hx-sai1')) && !(await p.isVisible('#hx-mik'))); await p.check('#hx-sai1'); await waitTxt(p, '#hx-saist', 'Açıldı'); ok('T açılınca kaydedilir, onay ekranındaki hazır soru kutusu kalkar', w.core.settings.get().soruAI === true && await p.isVisible('#hx-mik') && await p.isChecked('#hx-mik') && await p.evaluate(() => document.getElementById('hx-soru').hidden && !document.getElementById('hx-soru').textContent && !window.__hx.withExtra([]).some((x) => /deneme/.test(x.n))), await p.evaluate(() => [document.getElementById('hx-soru').hidden, document.getElementById('hx-soru').textContent, window.__hx.withExtra([]).length, document.getElementById('hx-mik').checked])); await p.uncheck('#hx-sai1'); await waitTxt(p, '#hx-saist', 'Kapatıldı'); await p.waitForSelector('#hx-sok', { state: 'attached' }); ok('T kapatılınca kaydedilir, hazır soru kutusu geri gelir', w.core.settings.get().soruAI === false && !(await p.evaluate(() => document.getElementById('hx-soru').hidden))); await p.click('#hx-close');
+    await otoSoru(T, c, w);
     // başkan özeti
     const z = (g, a) => new Date(2026, a - 1, g, 19).getTime(); S.ids('kayitlar').forEach((i) => S.remove && S.remove('kayitlar/' + i));
     [['yesevi', 'Hoca Ahmet Yesevi ve Divan-ı Hikmet', 'Kasım 1. hafta', z(4, 11), 20], ['kizil', 'Kızılelma', 'Kasım 3. hafta', z(18, 11), 30], ['millet', 'Millet Şuurundan Milliyetçiliğe', 'Aralık 1. hafta', z(2, 12), 28], ['osmanli', 'Osmanlı <b>Devleti</b>', 'Aralık 2. hafta', z(9, 12), 35], ['sevr', 'Sevr Antlaşması', 'Aralık 4. hafta', z(23, 12), null]].forEach((k, i) => S.set('kayitlar/oz' + i, { at: k[3], id: k[0], t: k[1], w: k[2], n: k[4], sure: 50 }));

@@ -1,4 +1,6 @@
-/* Hazır soru-cevap: her konunun soru ve cevapları önceden yazılır, onay ekranında okunup onaylanır, sesleri önceden hazırlanır.
+/* Seminer sonundaki sorular iki düzenden biriyle alınır (Ayarlar → Gizlilik ve sürüm):
+   HX.soruAI açıkken (varsayılan) “Soru sor” ekranı açılır; soru sesle ya da yazarak sorulur, yapay zekâ cevaplar, konu dışı geri çevrilir.
+   Kapalıyken hazır soru-cevap kullanılır: her konunun soru ve cevapları önceden yazılır, onay ekranında okunup onaylanır, sesleri önceden hazırlanır.
    Seminer bitince görevli bir iki kelime yazar, soruyu seçer; cevap ekranda görünür ve okunur. İnternet gerekmez, hiçbir şey dışarı gitmez.
    Listede olmayan soru not alınır, cevabı sonra eklenir. Kayıt: sorular/<konu> = {ok, cik, ek, bek, yeni, yeniPk}. */
 (function () {
@@ -6,7 +8,7 @@
   var HX = window.__hx, K = HX && HX.kagit; if (!K || !HX.call) return;
   var call = HX.call, el = HX.el, esc = K.esc, html = K.html, $ = function (id) { return document.getElementById(id); };
   function ekle(ad, f) { var o = HX[ad]; HX[ad] = function () { var a = arguments, r = o ? o.apply(HX, a) : undefined, y = f.apply(HX, a); return r === undefined || r === null ? y : r; }; }
-  var D = {}, CUR = '', RUN = null;  // D: konu → yüklenmiş soru listesi
+  var D = {}, CUR = '', RUN = null, SON = null;  // D: konu → yüklenmiş soru listesi; SON: açık onay ekranı
   var okunan = function (x) { return x.s + ' ' + x.c; };
   function imza(l) { var h = 5381, t = JSON.stringify(l.map(function (x) { return [x.s, x.c]; })); for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + '-' + l.length; }
   var gecerli = function (l) { return (Array.isArray(l) ? l : []).filter(function (x) { return x && typeof x.s === 'string' && typeof x.c === 'string' && x.s && x.c; }); };
@@ -23,11 +25,12 @@
   HX.soruDurum = function (id) { var o = D[id]; return o ? { n: o.liste.length, var: o.taban.length, onay: o.onay } : null; };
   HX.soruYukle = yukle;
   ekle('onView', function (v) { if (v !== 'approve') CUR = ''; });
-  var we = HX.withExtra; HX.withExtra = function (s) { var o = we ? we.call(HX, s) : s, d = D[CUR]; return d && d.liste.length ? o.concat(d.liste.map(function (x) { return { n: okunan(x) }; })) : o; };  // cevapların sesi de önceden hazırlanır
+  var we = HX.withExtra; HX.withExtra = function (s) { var o = we ? we.call(HX, s) : s, d = D[CUR]; return d && d.liste.length && !HX.soruAI ? o.concat(d.liste.map(function (x) { return { n: okunan(x) }; })) : o; };  // cevapların sesi de önceden hazırlanır
 
   // ---------- onay ekranı ----------
   function kutu(ctx) {
-    var box = $('hx-soru'); if (!box) return; var acik = {};
+    var box = $('hx-soru'); if (!box) return; var acik = {}; box.hidden = !!HX.soruAI;
+    if (HX.soruAI) { box.className = ''; box.textContent = ''; box.onclick = box.onchange = null; return; }
     box.className = 'hx-kutu'; box.innerHTML = '<h3>Hazır sorular ve cevaplar</h3><p class="mu" id="hx-sq0">Okunuyor…</p>';
     var canli = function () { return box.isConnected && $('hx-soru') === box; };
     var de = function (t, c) { var o = $('hx-sqs'); if (o) { o.className = c || 'mu'; o.textContent = t; } };
@@ -64,7 +67,8 @@
   var duz = function (s) { return String(s || '').replace(/\s+/g, ' ').trim(); };
   var soruYap = function (s) { s = duz(s); s = s.charAt(0).toLocaleUpperCase('tr') + s.slice(1); return /[?!.]$/.test(s) ? s : s + '?'; };
   function yazdir(t, l) { var d = K.paper('hx-skagit', 'Hazır sorular', (K.head ? K.head('Hazır sorular ve cevaplar') : '') + '<h1>' + esc(t) + '</h1><ol class="hx-skl">' + l.map(function (x) { return '<li><b>' + esc(x.s) + '</b><p>' + esc(x.c) + '</p></li>'; }).join('') + '</ol>', t + ' - hazir sorular'); d.querySelector('.hx-sheet').classList.add('hx-uzun'); }
-  ekle('onApprove', function (ctx) { CUR = ctx.id; kutu(ctx); });
+  ekle('onApprove', function (ctx) { CUR = ctx.id; SON = ctx; kutu(ctx); });
+  HX.soruMod = function () { var x = $('hx-soru'); if (CUR && SON && x && x.hidden !== !!HX.soruAI) { kutu(SON); if (HX.soruAI && SON.reprep) SON.reprep(); } };  // Ayarlar’dan düzen değişince
 
   // ---------- arama: bir iki kelime, yazım yanlışı ve ek farkı olsa da bulur ----------
   var sade = function (s) { return String(s || '').toLocaleLowerCase('tr').replace(/[’'‘`]/g, ' ').replace(/[âàä]/g, 'a').replace(/[îı]/g, 'i').replace(/û/g, 'u').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/[^a-z0-9 ]+/g, ' '); };
@@ -82,12 +86,15 @@
 
   // ---------- kapanış: gençlerin soruları ----------
   ekle('onStart', function (ctx) { RUN = { id: ctx.id, d: D[ctx.id] || null, sor: {} }; var r = RUN; yukle(ctx.id).then(function (d) { r.d = d; }, function () { /* eldeki liste */ }); });
-  ekle('onEnd', function () { var b = $('qb'); if (b) b.textContent = 'Gençlerin soruları'; });
+  ekle('onEnd', function () { var b = $('qb'); if (b) b.textContent = HX.soruAI ? 'Soru sor' : 'Gençlerin soruları'; });
   // Kapanış konuşması bitince sorular kendiliğinden açılır; görevli o sırada bir şey yazıyorsa ya da pencere açıksa beklenir.
-  HX.onEndSaid = function () { var a = document.activeElement; if (!RUN || !RUN.d || !RUN.d.liste.length || $('hx-sp') || document.querySelector('dialog[open]') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; ac(); };
+  HX.onEndSaid = function () {
+    var a = document.activeElement; if (!RUN || $('hx-sp') || $('qa') || document.querySelector('dialog[open]') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    if (HX.soruAI) HX.ctl.soruSor(); else if (RUN.d && RUN.d.liste.length) ac();
+  };
   HX.soruAc = function () {
-    if (!RUN) return false; if (!RUN.d) { var r = RUN; yukle(r.id).then(function (d) { r.d = d; ac(); }, function () { /* kayıt okunamadı */ }); return true; }
-    if (!RUN.d.liste.length && HX.soruAI) return false; ac(); return true;
+    if (!RUN || HX.soruAI) return false; if (!RUN.d) { var r = RUN; yukle(r.id).then(function (d) { r.d = d; ac(); }, function () { /* kayıt okunamadı */ }); return true; }
+    ac(); return true;
   };
   function ac() {
     var app = $('app'), kap = app && app.querySelector('.card'), r = RUN, L = r.d.liste; if (!kap || $('hx-sp')) return;
@@ -96,15 +103,15 @@
     var bitir = function () { HX.ctl.quiet(); p.remove(); kap.hidden = false; }, say = function () { return $('hx-si') ? duz($('hx-si').value) : ''; };
     function liste(q) {
       HX.ctl.quiet(); $('hx-sph').textContent = 'Sorularınızı alalım'; p.classList.remove('hx-scv');
-      $('hx-spg').innerHTML = '<div class="row"><input type="text" id="hx-si" maxlength="170" autocomplete="off" aria-label="Soru ara" placeholder="Sorudan bir iki kelime yazın"></div><div class="hx-sls" id="hx-sls"></div><p id="hx-sst" class="mu" role="status"></p><div class="row"><button type="button" id="hx-snot" hidden>Soruyu not al</button><button type="button" id="hx-sai" hidden>Bu soruyu yazarak sor</button><button type="button" id="hx-sbit">Soruları bitir</button></div>';
+      $('hx-spg').innerHTML = '<div class="row"><input type="text" id="hx-si" maxlength="170" autocomplete="off" aria-label="Soru ara" placeholder="Sorudan bir iki kelime yazın"></div><div class="hx-sls" id="hx-sls"></div><p id="hx-sst" class="mu" role="status"></p><div class="row"><button type="button" id="hx-snot" hidden>Soruyu not al</button><button type="button" id="hx-sbit">Soruları bitir</button></div>';
       var i = $('hx-si'); i.value = q || ''; i.oninput = ara; i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); var b = $('hx-sls').querySelector('button'); if (b && say()) b.click(); } };
-      $('hx-sbit').onclick = bitir; $('hx-snot').onclick = notAl; $('hx-sai').onclick = function () { var s = say(); HX.ctl.quiet(); HX.ctl.yazarakSor(); var k = $('qi'); if (k) { k.value = s; k.focus(); } };
+      $('hx-sbit').onclick = bitir; $('hx-snot').onclick = notAl;
       ara(); try { i.focus({ preventScroll: true }); } catch (e) { /* tıklanınca odaklanır */ }
     }
     function ara() {
       var q = say(), b = HX.soruAra(L, q), k = $('hx-sls'); k.textContent = '';
       b.forEach(function (x) { var d = el('button', { type: 'button' }, x.s); if (r.sor[x.s]) d.classList.add('hx-sr'); d.onclick = function () { cevap(x); }; k.appendChild(d); });
-      var yok = q.length > 1 && !b.length; $('hx-snot').hidden = q.length < 4; $('hx-snot').disabled = false; $('hx-sai').hidden = !(HX.soruAI && q.length > 3);
+      var yok = q.length > 1 && !b.length; $('hx-snot').hidden = q.length < 4; $('hx-snot').disabled = false;
       $('hx-sst').textContent = !L.length ? 'Bu konu için onaylanmış hazır soru yok. Soruyu bilen bir arkadaşımız cevaplayabilir; isterseniz soruyu yazıp not alın.' : yok ? 'Bu soru listede yok. Cevabını bilen bir arkadaşımız anlatabilir; isterseniz soruyu not alın.' : '';
     }
     async function notAl() {

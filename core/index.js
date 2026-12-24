@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { createStore } = require('./store');
 const { createSettings, createSecrets, createLogo, PROVIDERS, KEY_NAMES } = require('./settings');
 const { createAI, PROVIDERS: AIP } = require('./ai');
+const { createFetch, agAyari } = require('./ai/util');
 const { checkVideos, searchVideos } = require('./video');
 const { webFacts, quickGate, gatePrompt, readGate, HELP } = require('./web-facts');
 const { createImages } = require('./images');
@@ -20,7 +21,8 @@ const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 // Söz verilen sürede çözülmezse yedek değerle sürer.
 function within(p, ms, late) { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late()), ms); })]).finally(() => clearTimeout(t)); }
 
-function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, version, localTtsOpts }) {
+function createCore({ dataDir, seedDir, fetchImpl, tarayiciFetch, log, secretCrypto, retryDelays, version, localTtsOpts }) {
+  if (!fetchImpl) { agAyari(); fetchImpl = createFetch({ node: (u, o) => fetch(u, o), tarayici: tarayiciFetch, log }); }  // bütün internet istekleri buradan geçer
   const providerDefaults = Object.fromEntries(Object.entries(AIP).map(([k, v]) => [k, v.defaults]));
   kurtar(dataDir);  // yarım kalmış yedek yüklemesi varsa geri alınır
   const store = createStore({ dir: path.join(dataDir, 'kayit') });
@@ -34,7 +36,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
   const localTts = createLocalTts({ dir: path.join(dataDir, 'ses-modeli'), fetchImpl, ...(localTtsOpts || {}) });
   const ai = createAI({ fetchImpl, retryDelays, getSettings: () => settings.get(), getKey: (n) => secrets.get(n), ttsCache, localTts,
     loadModels: () => { const r = store.get('meta/modeller'); return r.exists ? r.data : null; }, saveModels: (o) => store.set('meta/modeller', o) });
-  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl });
+  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl, tekrarMs: retryDelays ? retryDelays[0] : undefined });
   const fotolar = createImages({ dir: path.join(dataDir, 'rapor'), store, coll: 'rapor' });  // faaliyet raporu fotoğrafları: yalnızca bu bilgisayarda
   const raporNo = (id, key) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id) || (key !== undefined && !/^[1-4]$/.test(String(key)))) throw Object.assign(new Error('Geçersiz rapor.'), { code: 'bad_request' }); };
   const donem = createDonem({ store, images, fotolar }), yedek = createYedek({ dataDir, store, version });
@@ -107,7 +109,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       };
       return ai.run({ id: typeof p.id === 'string' ? p.id.slice(0, 80) : undefined, input: p.input, opts });
     },
-    // Listede olmayan sorunun yapay zekâya sorulması (varsayılan kapalı; Ayarlar → Gizlilik). Seminer metni + internet bilgisi harmanlanır. Vikipedi her zaman (ücretsiz) denenir; anahtar izin veriyorsa
+    // Seminer sonundaki sorunun yapay zekâya sorulması (Ayarlar → Gizlilik’ten kapatılabilir). Seminer metni + internet bilgisi harmanlanır. Vikipedi her zaman (ücretsiz) denenir; anahtar izin veriyorsa
     // yapay zekânın kendi web araması da açılır. İzin yoksa bu oturumda bir daha denenmez ve cevap web aramasız alınır.
     qaAsk: async (p) => {
       if (settings.get().soruAI !== true) throw Object.assign(new Error('Yapay zekâya soru sorma kapalı; soru hiçbir yere gönderilmedi.'), { code: 'qa_off' });
@@ -129,8 +131,8 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       let r = null;
       if (!blocked()) {
         try { r = await run(true); } catch (e) {
-          if (['cancelled', 'no_key', 'auth', 'network', 'blocked'].includes(e && e.code)) throw e;
-          runtime.noSearch = { prov, until: Date.now() + (e && (e.code === 'quota' || e.code === 'bad_request') ? 12 * 3600e3 : 10 * 60e3) };
+          if (['cancelled', 'no_key', 'auth', 'blocked'].includes(e && e.code)) throw e;
+          if (!e || e.code !== 'network') runtime.noSearch = { prov, until: Date.now() + (e && (e.code === 'quota' || e.code === 'bad_request') ? 12 * 3600e3 : 10 * 60e3) };
         }
       }
       const searched = !!r;
@@ -140,8 +142,8 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     },
     aiCancel: (id) => ai.cancel(String(id)),
     aiTest: () => ai.test(),
-    // Ses kaydı yalnızca kullanıcı Ayarlar’dan açtıysa dışarı çıkar; sayfada bir hata olsa bile burada durdurulur.
-    sttTranscribe: (p) => settings.get().mikrofon !== true ? Promise.reject(Object.assign(new Error('Mikrofonla soru kapalı. Ses kaydı gönderilmedi; soruyu yazabilirsiniz.'), { code: 'mic_off' })) : ai.transcribe({ audio: Buffer.from(p.audio), mime: String((p && p.mime) || 'audio/webm') }),
+    // Ses kaydı yalnızca sesli soru açıkken dışarı çıkar; kapalıysa sayfada bir hata olsa bile burada durdurulur.
+    sttTranscribe: (p) => settings.get().mikrofon !== true || settings.get().soruAI !== true ? Promise.reject(Object.assign(new Error('Mikrofonla soru kapalı. Ses kaydı gönderilmedi; soruyu yazabilirsiniz.'), { code: 'mic_off' })) : ai.transcribe({ audio: Buffer.from(p.audio), mime: String((p && p.mime) || 'audio/webm') }),
     ttsSpeak: (p) => {
       const q = p || {};
       if (typeof q.text !== 'string') return Promise.reject(Object.assign(new Error('Geçersiz istek.'), { code: 'bad_request' }));

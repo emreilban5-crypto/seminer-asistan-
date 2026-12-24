@@ -1,7 +1,7 @@
 /* Ses tanıma: Electron’da tarayıcının yerleşik SpeechRecognition’ı çalışmaz (Google anahtarı yok).
    Bu dosya aynı arayüzü sunar: mikrofonu kaydeder, konuşma bitince (ya da kullanıcı durdurunca) kaydı
    16 kHz WAV’a çevirir ve seçili yapay zekâ sağlayıcısına yazıya çevirtir.
-   Mikrofonla soru varsayılan olarak kapalıdır: HX.mik açılmadıkça sayfa ses tanımayı hiç görmez, “Mikrofon” düğmesi çıkmaz. */
+   Mikrofonla soru Ayarlar’dan kapatılabilir: HX.mik kapalıyken sayfa ses tanımayı hiç görmez, “Mikrofon” düğmesi çıkmaz. */
 (function () {
   'use strict';
   var HX = window.__hx;

@@ -100,13 +100,13 @@
       else { var p = null; for (var i = 0; i < 40 && !(p = HX.prepState && HX.prepState()); i++) await new Promise(function (r) { setTimeout(r, 100); }); if (p && p.have >= p.total) ek('ok', 'Bütün sesler hazır (' + p.total + ' parça); internet kesilse de anlatım sürer.'); else ek('eksik', 'Sesler hazır değil' + (p ? ' (' + p.have + '/' + p.total + ')' : '') + '.', 'Yukarıdaki “Sesleri önceden hazırla” bölümünde “' + (p && p.have ? 'Devam et' : 'Şimdi hazırla') + '”ya basın.'); }
       // internet ve video
       var net = null; try { net = await call('diagRun', ['net', {}]); } catch (e) { net = null; }
-      var bag = !!net && net.status === 'ok'; if (bag) ek('ok', 'İnternet bağlantısı var.'); else ek('eksik', 'İnternete ya da yapay zekâ sağlayıcısına ulaşılamadı.', 'Video internet ister. Bağlantıyı kontrol edin.');
+      var bag = !!net && net.status !== 'fail'; if (bag) ek('ok', 'İnternet bağlantısı var.'); else ek('eksik', 'İnternete ya da yapay zekâ sağlayıcısına ulaşılamadı.', 'Video internet ister. Bağlantıyı kontrol edin.');
       var v = ($('vu') || {}).value || ''; v = v.trim();
       if (!v) ek('eksik', 'Video seçilmedi; video durağı atlanır.', '“En uygun videoyu uygulama bulsun”a basın ya da bağlantıyı yapıştırın.');
       else if (bag) { var c = null; try { c = (await call('videoCheck', [[v]]))[0]; } catch (e) { c = null; } if (c && c.ok) ek('ok', 'Video bulundu' + (c.title ? ': ' + c.title : '') + '.'); else if (c && c.ok === false) ek('eksik', /youtu\.?be/.test(v) ? 'Bu video artık yok, gizli ya da burada oynatılamıyor.' : 'Bu bağlantı YouTube videosu değil; seminer içinde oynamaz.', 'Başka bir video seçin.'); else ek('bilgi', 'Video denetlenemedi.', 'Başlamadan önce bir kez açıp bakın.'); }
       var q = HX.soruDurum && HX.soruDurum(ctx.id);
-      if (q && q.n) ek('ok', q.n + ' hazır soru ve cevap onaylı; internet gerekmez.'); else if (q && q.var) ek('eksik', 'Hazır sorular henüz onaylanmadı.', 'Yukarıdaki “Hazır sorular ve cevaplar” bölümünü okuyup işaretleyin.'); else ek('bilgi', 'Bu konunun hazır sorusu yok.', 'İsterseniz “Hazır sorular ve cevaplar” bölümünden hazırlayın ya da kendiniz ekleyin.');
-      if (s && s.settings.soruAI && !s.hasKey[s.settings.provider]) ek('eksik', 'Yapay zekâ anahtarı yok; listede olmayan soru sorulamaz.', 'Ayarlar → Yapay zekâ bölümünden ekleyin.');
+      if (HX.soruAI) { if (!s || !s.hasKey[s.settings.provider]) ek('eksik', 'Yapay zekâ anahtarı yok; seminer sonunda sorulara cevap verilemez.', 'Ayarlar → Yapay zekâ bölümünden ekleyin.'); else if (!bag) ek('eksik', 'Seminer sonundaki sorular için internet gerekir.', 'Bağlantıyı kontrol edin.'); else ek('ok', 'Seminer sonunda sorular ' + (HX.mik ? 'sesle ya da yazarak' : 'yazarak') + ' sorulabilir.'); }
+      else if (q && q.n) ek('ok', q.n + ' hazır soru ve cevap onaylı; internet gerekmez.'); else if (q && q.var) ek('eksik', 'Hazır sorular henüz onaylanmadı.', 'Yukarıdaki “Hazır sorular ve cevaplar” bölümünü okuyup işaretleyin.'); else ek('bilgi', 'Bu konunun hazır sorusu yok.', 'İsterseniz “Hazır sorular ve cevaplar” bölümünden hazırlayın ya da kendiniz ekleyin.');
       if ($('ok') && $('ok').checked) ek('ok', 'İçerik onaylandı.'); else ek('eksik', 'İçerik henüz onaylanmadı.', 'PDF ile karşılaştırıp aşağıdaki onay kutusunu işaretleyin.');
       if (!u.isConnected) return; b.disabled = false; b.textContent = 'Yeniden kontrol et'; S.className = n ? 'hx-bad' : 'okt'; S.textContent = n ? n + ' eksik var. Tamamlayıp yeniden kontrol edin.' : 'Seminere hazır.' + (uy ? ' Yukarıdaki not isteğe bağlıdır.' : '');
     };
@@ -157,8 +157,8 @@
       if (m.event === 'onError') son('Video burada oynatılamıyor; izlemek isterseniz “Bekle”ye basıp yeni sekmede açın.', 15);
     }
     window.addEventListener('message', al);
-    if (navigator.onLine === false) { son('İnternet yok, video açılamıyor.', 10); return; }
-    iv = setInterval(function () { if (!f.isConnected || ++n > 40) { clearInterval(iv); return; } yolla({ event: 'listening', id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }); }, 500);
+    // Windows telefon internetinde yanlışlıkla “internet yok” diyebilir: hemen atlanmaz, 20 saniye oynatıcıdan haber beklenir.
+    iv = setInterval(function () { if (!f.isConnected || ++n > 40) { clearInterval(iv); if (f.isConnected && navigator.onLine === false) son('İnternet yok, video açılamıyor.', 10); return; } yolla({ event: 'listening', id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }); }, 500);
   };
 
   // ---------- duyuru afişi ----------

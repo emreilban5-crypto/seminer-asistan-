@@ -321,12 +321,12 @@ test('Soru sor: ilgisiz söze cevap istenmez; ayırma aksarsa cevap yine gelir; 
   m = mk(Object.assign(new Error('anahtar'), { code: 'no_key' }), 'cevap'); assert.equal((await m.ask('Sevr nedir?')).ok, false);
 });
 
-test('Yapay zekâya soru varsayılan kapalı: soru hiçbir yere gönderilmez, yalnızca açılınca çalışır', async () => {
+test('Yapay zekâya soru açık gelir; kapatılınca soru hiçbir yere gönderilmez', async () => {
   const D = tmp(), giden = []; const mk = () => { const c = createCore({ dataDir: D, secretCrypto: { isAvailable: () => true, encrypt: (s) => s, decrypt: (s) => s }, fetchImpl: async (u) => { giden.push(String(u)); throw new Error('ağ yok'); } }); c.ai.run = async () => { giden.push('yz'); return { text: 'cevap' }; }; return c; };
-  let c = mk(); assert.equal(c.settings.get().soruAI, false); const sor = () => c.rpc('qaAsk', [{ prompt: 'x {{INTERNET}}', question: 'Sevr nedir?', topic: 'Sevr' }]);
+  let c = mk(); assert.equal(c.settings.get().soruAI, true); c.settings.patch({ soruAI: false }); const sor = () => c.rpc('qaAsk', [{ prompt: 'x {{INTERNET}}', question: 'Sevr nedir?', topic: 'Sevr' }]);
   const r = await sor(); assert.equal(r.ok, false); assert.equal(r.error.code, 'qa_off'); assert.deepEqual(giden, []);
   assert.throws(() => c.settings.patch({ soruAI: 'evet' }), /Geçersiz soru ayarı/); c.settings.patch({ soruAI: true }); assert.equal((await sor()).value.text, 'cevap'); assert.ok(giden.length > 0);
-  for (const [eski, bekle] of [[{ provider: 'gemini' }, false], [{ soruAI: 'true' }, false], [{ soruAI: true }, true]]) { fs.writeFileSync(path.join(D, 'ayarlar.json'), JSON.stringify(eski)); assert.equal(mk().settings.get().soruAI, bekle, JSON.stringify(eski)); }
+  for (const [eski, bekle] of [[{ provider: 'gemini' }, true], [{ soruAI: false }, true], [{ soruAI: false, soruSur: 2 }, false], [{ soruAI: 'true', soruSur: 2 }, false], [{ soruAI: true, soruSur: 2 }, true]]) { fs.writeFileSync(path.join(D, 'ayarlar.json'), JSON.stringify(eski)); assert.equal(mk().settings.get().soruAI, bekle, JSON.stringify(eski)); }
 });
 
 test('0.8.1’den yükseltme: hazır sorular pakete gelir, verilen onay ve seçilen video korunur', () => {
@@ -436,8 +436,9 @@ test('Yedek: yükleme sırasında bilgisayar kapanırsa açılışta eski kayıt
   a.store.set('meta/yedek', { at: Date.now() - 31 * 864e5, ad: 'y.zip', dir: D }); assert.equal(a.api.yedekDurum().oner, true); a.store.set('meta/yedek', { at: Date.now() - 29 * 864e5, ad: 'y.zip', dir: D }); assert.equal(a.api.yedekDurum().oner, false);
 });
 
-test('Mikrofon ayarı: eski sürümden gelen ve bozuk ayar dosyasında kapalı sayılır', () => {
-  for (const [eski, bekle] of [[{ provider: 'gemini' }, false], [{ mikrofon: 'true' }, false], [{ mikrofon: 1 }, false], [{ mikrofon: true }, true]]) {
-    const D = tmp(); fs.writeFileSync(path.join(D, 'ayarlar.json'), JSON.stringify(eski)); assert.equal(cekirdek(D).settings.get().mikrofon, bekle, JSON.stringify(eski));
+test('Mikrofon ayarı: 0.9.0 ve öncesinden gelince bir kez açılır, sonra kullanıcının seçimi kalır; bozuk ayar kapalı sayılır', () => {
+  for (const [eski, bekle] of [[{ provider: 'gemini' }, true], [{ mikrofon: false, soruAI: false }, true], [{ mikrofon: false, soruSur: 2 }, false], [{ mikrofon: 'true', soruSur: 2 }, false], [{ mikrofon: 1, soruSur: 2 }, false], [{ mikrofon: true, soruSur: 2 }, true]]) {
+    const D = tmp(); fs.writeFileSync(path.join(D, 'ayarlar.json'), JSON.stringify(eski)); const c = cekirdek(D); assert.equal(c.settings.get().mikrofon, bekle, JSON.stringify(eski));
+    c.settings.patch({ mikrofon: false }); assert.equal(cekirdek(D).settings.get().mikrofon, false, 'kapatılan mikrofon yeniden açılmaz');
   }
 });
