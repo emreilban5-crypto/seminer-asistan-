@@ -1,8 +1,9 @@
 'use strict';
 const fs = require('fs');
 // P: ücretsiz anahtarla video bulma (Google web araması kapalı → YouTube Data API)
+// Y: yedek alma ve geri yükleme
 // X: üst menü, dönem kapatma, toplu rapor, seminere hazır mı, geçen semineri hatırlatma, video bitince devam, afiş, ses hızı, açılış geçişi
-module.exports = async function (T) { await video(T); if (T.ONLY.includes('X')) await yeni(T); };
+module.exports = async function (T) { await video(T); if (T.ONLY.includes('X')) await yeni(T); if (T.ONLY.includes('Y')) await yedekSen(T); };
 
 async function video(T) {
   const { ok, ONLY, txt, waitTxt, newCtx, open, browser, startWorld } = T;
@@ -106,7 +107,7 @@ async function yeni(T) {
     await p.focus('#rt'); await p.keyboard.press('ArrowLeft'); ok('X hız sayıyla görünür, tek tuşla doğal hıza dönülür', (await txt(p, '#rtv')) === '0,95' && await p.isVisible('#rt1')); await p.click('#rt1'); ok('X doğal hız', (await txt(p, '#rtv')) === '1,00' && await p.evaluate(() => JSON.parse(localStorage.getItem('sem:pref')).rt === 1));
     ok('X geçen seminer önerilir: en son yapılan', /“Eski Türklerde Millet ve Devlet”/.test(await txt(p, '#hx-htl')) && await p.isChecked('#hx-ht'));
     await p.fill('#vu', ''); await p.click('#hx-hzb'); await waitTxt(p, '#hx-hzs', 'eksik var'); ok('X hazır değilken eksikler ve ne yapılacağı yazar', /Video seçilmedi/.test(await txt(p, '#hx-hzl')) && /İçerik henüz onaylanmadı/.test(await txt(p, '#hx-hzl')) && /Cihaz sesi seçili/.test(await txt(p, '#hx-hzl')), await txt(p, '#hx-hzl'));
-    await p.fill('#vu', 'https://www.youtube.com/watch?v=goodvideo01'); await p.check('#ok'); await p.click('#hx-hzb'); await waitTxt(p, '#hx-hzs', '^Seminere hazır'); ok('X eksikler tamamlanınca “Seminere hazır”', /Video bulundu/.test(await txt(p, '#hx-hzl')), await txt(p, '#hx-hzl'));
+    await p.fill('#vu', 'https://www.youtube.com/watch?v=goodvideo01'); ok('X onaylanmamış hazır sorular da eksik sayılır', /Hazır sorular henüz onaylanmadı/.test(await txt(p, '#hx-hzl'))); await p.check('#hx-sok'); await waitTxt(p, '#hx-sqs', 'Onaylandı'); await p.check('#ok'); await p.click('#hx-hzb'); await waitTxt(p, '#hx-hzs', '^Seminere hazır'); ok('X eksikler tamamlanınca “Seminere hazır”', /Video bulundu/.test(await txt(p, '#hx-hzl')) && /12 hazır soru ve cevap onaylı/.test(await txt(p, '#hx-hzl')), await txt(p, '#hx-hzl'));
     await p.click('#hx-afb'); await p.waitForSelector('#hx-afis[open]'); await p.fill('#hx-a-tarih', '2026-12-26'); await p.fill('#hx-a-saat', '19:30'); await p.fill('#hx-a-yer', 'Çiğli Ülkü Ocakları'); await waitTxt(p, '#hx-afis .hx-kst', '^Afiş hazır');
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#hx-a-png')]); ok('X afiş resim olarak iner', /^(Afis Kızılelma\.png|download)$/.test(dl.suggestedFilename()) && fs.statSync(await dl.path()).size > 20000, dl.suggestedFilename());
     await p.click('#hx-afis .hx-yaz'); await sleep(200); ok('X afiş tek A4 sayfa', ((await p.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length === 1); await p.click('#hx-afis .hx-kapat'); ok('X yer ve saat bir sonraki afişte hazır', await p.evaluate(() => JSON.parse(localStorage.getItem('sem:afis')).yer === 'Çiğli Ülkü Ocakları'));
@@ -114,7 +115,7 @@ async function yeni(T) {
     await p.evaluate(() => { const s = speechSynthesis, o = s.speak.bind(s); s.speak = (u) => { (window.__sp = window.__sp || []).push(u.text); if (/düşünün/.test(u.text)) { window.__tut = false; } if (window.__tut) return; o(u); }; window.__tut = true; });
     await p.click('#go'); await p.waitForSelector('#hx-hat'); ok('X seminer geçen seminerin hatırlatmasıyla başlar', (await txt(p, '#hx-hat')) === 'Eski Türklerde Millet ve Devlet' && (await p.$$('#app .card li')).length === 3 && /^Başlamadan önce geçen seminerimizi/.test(await p.evaluate(() => window.__sp[0])));
     ok('X seminer sürerken menüde yalnızca Ayarlar var', (await p.$$eval('#hx-menu button', (l) => l.filter((x) => !x.hidden).map((x) => x.id).join())) === 'hx-open');
-    await p.click('#sk'); await waitTxt(p, '#app h1', 'Kızılelma'); ok('X hatırlatmadan sonra ilk slayt gelir', !(await p.$('#hx-hat'))); await p.evaluate(() => { new MutationObserver(() => { const v = document.getElementById('hx-vs'); if (v && !window.__vs) window.__vs = v.textContent; }).observe(document.body, { childList: true, subtree: true, characterData: true }); window.__tut = false; document.getElementById('sk').click(); });  // okuma hızlı biter, slaytlar videoya kadar kendisi ilerler
+    await T.ileri(p); await waitTxt(p, '#app h1', 'Kızılelma'); ok('X hatırlatmadan sonra ilk slayt gelir', !(await p.$('#hx-hat'))); await p.evaluate(() => { new MutationObserver(() => { const v = document.getElementById('hx-vs'); if (v && !window.__vs) window.__vs = v.textContent; }).observe(document.body, { childList: true, subtree: true, characterData: true }); window.__tut = false; window.__hx.ctl.next(); });  // okuma hızlı biter, slaytlar videoya kadar kendisi ilerler
     await p.waitForFunction(() => window.__vs && !document.getElementById('fr'), null, { timeout: 30000 }); ok('X video bitince geri sayımla kendisi sıradaki slayta geçer', /Video bitti\. \d saniye sonra/.test(await p.evaluate(() => window.__vs)), await p.evaluate(() => window.__vs));
     await p.evaluate(() => { window.__tut = true; }); await p.click((await p.$('#st')) ? '#st' : '#rs'); await p.waitForSelector('.wkc'); ok('X seminerden çıkınca menü geri gelir', await p.isVisible('#hx-m-don'));
     // slayt slayt ses dinleme ve yenileme
@@ -125,5 +126,28 @@ async function yeni(T) {
     const q = await c2.newPage(); await q.goto(w.url, { waitUntil: 'commit' }); await q.waitForSelector('#hx-acilis'); await q.click('#hx-acilis'); await q.waitForFunction(() => !document.getElementById('hx-acilis'), null, { timeout: 3000 }); ok('X açılış geçişi tıklayınca biter, takvim görünür', await q.isVisible('.wkc'));
     await q.reload(); await q.waitForSelector('.wkc'); ok('X geçiş aynı pencerede yinelenmez', !(await q.$('#hx-acilis')) && await q.evaluate(() => !document.documentElement.classList.contains('hx-ilk')));
     await q.click('#hx-open'); await q.click('#hx-look-open'); await q.uncheck('#hx-acl'); const q2 = await c2.newPage(); await q2.goto(w.url); await q2.waitForSelector('.wkc'); ok('X geçiş Ayarlar’dan kapatılabilir', !(await q2.$('#hx-acilis'))); await c2.close();
+  } finally { await c.close(); await w.close(); }
+}
+
+async function yedekSen(T) {
+  const { ok, txt, waitTxt, newCtx, open, browser, startWorld, sleep } = T, w = await startWorld(), c = await newCtx(browser, w), S = w.core.store, path = require('path'), usb = path.join(w.dataDir, 'usb.zip');
+  try {
+    w.core.settings.patch({ provider: 'gemini' }); w.core.secrets.set('gemini', 'g-anahtar-12345');
+    let secim = 'iptal'; const Y = w.core.yedek;
+    await c.exposeFunction('__y', async (is, a) => { try { if (is === 'al') return { ok: true, ...Y.al(usb, a) }; if (is === 'sec') return secim === 'iptal' ? { ok: false, cancelled: true } : { ok: true, ...Y.oku(secim) }; if (is === 'yukle') return { ok: true, tercih: Y.yukle(secim).tercih }; Y.geriAl(); return { ok: true }; } catch (e) { return { ok: false, message: e.message }; } });
+    await c.addInitScript(() => { host.backup = (t) => window.__y('al', t); host.restorePick = () => window.__y('sec'); host.restoreApply = () => window.__y('yukle'); host.restoreUndo = () => window.__y('geri'); });
+    const p = await open(c, w.url); if (await p.$('#hx-dlg[open]')) await p.click('#hx-close'); ok('Y yeni kurulumda yedek hatırlatması çıkmaz', !(await p.$('#hx-yhat')));
+    // videolu onay verilince hatırlatma gelir
+    await p.click('[data-id=kizil]'); await p.waitForSelector('#vu'); await p.fill('#vu', 'https://www.youtube.com/watch?v=goodvideo01'); await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#st', { timeout: 15000 }); const onay = JSON.stringify(S.get('status/kizil').data.ap); await p.reload(); await p.waitForSelector('.wkc');
+    await p.waitForSelector('#hx-yhat'); ok('Y onaylı içerik varsa yedek hatırlatılır', /henüz yedeği yok/.test(await txt(p, '#hx-yhat'))); S.set('kayitlar/kaaaa1', { at: Date.now(), id: 'kizil', t: 'Kızılelma', n: 9 });
+    await p.click('#hx-yhb'); await p.waitForSelector('#hx-dlg[open] #hx-yal'); ok('Y “Yedek al” doğrudan Yedekleme bölümünü açar', await p.isVisible('#hx-yal') && /Henüz yedek alınmadı/.test(await txt(p, '#hx-yson')) && !(await p.isVisible('#hx-ygeri')));
+    await p.click('#hx-yal'); await waitTxt(p, '#hx-yst', 'Yedek alındı ve doğrulandı: usb\\.zip'); ok('Y yedek alınır; içinde ne olduğu ve USB uyarısı yazar, hatırlatma kalkar', /1 seminer kaydı, 29 konu paketi/.test(await txt(p, '#hx-yst')) && /bir kopyasını USB belleğe de koyun/.test(await txt(p, '#hx-yst')) && !(await p.$('#hx-yhat')), await txt(p, '#hx-yst'));
+    // yedekten sonra değişiklik; vazgeçme, yabancı dosya, yükleme, geri alma
+    S.set('kayitlar/kaaaa2', { at: Date.now(), id: 'soy', t: 'Türk Soyu', n: 5 }); await p.click('#hx-nav-ses, #hx-nav button:nth-child(2)'); await p.click('#hx-nav button:has-text("Yedekleme")'); await waitTxt(p, '#hx-yson', 'Son yedek'); await p.click('#hx-ysec'); await sleep(150); ok('Y dosya seçmeden kapatınca bir şey olmaz', (await txt(p, '#hx-yst')) === '' && !(await p.$('#hx-yevet')));
+    secim = path.join(w.dataDir, 'baska.zip'); require('fs').writeFileSync(secim, 'PK degil'); await p.click('#hx-ysec'); await waitTxt(p, '#hx-yst', 'yedeği değil ya da bozulmuş'); ok('Y yabancı dosya anlaşılır biçimde reddedilir', !(await p.$('#hx-yevet')));
+    secim = usb; await p.click('#hx-ysec'); await p.waitForSelector('#hx-yevet'); ok('Y yüklemeden önce sorar, kaybolacak kaydı söyler', /1 seminer kaydı/.test(await txt(p, '#hx-yonay')) && /şu anda 2 seminer kaydınız var, yedekte 1 tane/.test(await txt(p, '#hx-yonay')), await txt(p, '#hx-yonay')); await p.click('#hx-yhayir'); ok('Y vazgeçilebilir', !(await p.$('#hx-yevet')) && S.ids('kayitlar').length === 2);
+    await p.click('#hx-ysec'); await p.waitForSelector('#hx-yevet'); await Promise.all([p.waitForNavigation(), p.click('#hx-yevet')]); await p.waitForSelector('.wkc'); ok('Y yedek yüklenir, sayfa yenilenir', S.ids('kayitlar').join() === 'kaaaa1' && JSON.stringify(S.get('status/kizil').data.ap) === onay && /goodvideo01/.test(onay)); ok('Y yüklemeden sonra API anahtarı yerinde', /anahtar kayıtlı/.test(await p.getAttribute('#hx-bar', 'data-ai')));
+    await p.click('#hx-open'); await p.click('#hx-nav button:has-text("Yedekleme")'); await p.waitForSelector('#hx-ygeri:not([hidden])'); await p.click('#hx-ygeri'); ok('Y geri alma bir kez daha sorar', /Emin misiniz/.test(await txt(p, '#hx-ygeri')) && S.ids('kayitlar').length === 1); await Promise.all([p.waitForNavigation(), p.click('#hx-ygeri')]); await p.waitForSelector('.wkc'); ok('Y yükleme geri alınır', S.ids('kayitlar').length === 2);
+    ok('Y CSP ihlali yok', (await p.evaluate(() => window.__csp)).length === 0, await p.evaluate(() => window.__csp));
   } finally { await c.close(); await w.close(); }
 }

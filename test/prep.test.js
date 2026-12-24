@@ -25,7 +25,7 @@ async function world(opts) {
   opts = opts || {};
   const mock = createMock(); await mock.listen();
   const dataDir = opts.dataDir || tmp();
-  const core = createCore({ dataDir, seedDir: opts.seed ? SEED : null, retryDelays: [1, 1], fetchImpl: (u, o) => fetch(String(u).replace('https://www.youtube.com', mock.url), o), version: 'test' });
+  const core = createCore({ dataDir, seedDir: opts.seed ? SEED : null, retryDelays: [1, 1], fetchImpl: (u, o) => (/^https:\/\/commons\.wikimedia\.org\//.test(String(u)) ? (opts.arsiv ? opts.arsiv() : Promise.resolve(new Response('{}'))) : fetch(String(u).replace('https://www.youtube.com', mock.url), o)), version: 'test' });
   if (opts.seed) core.applySeed();
   core.settings.patch({ baseUrl: { openai: mock.url, gemini: mock.url } });
   if (opts.gemini !== false) core.secrets.set('gemini', GKEY);
@@ -167,6 +167,7 @@ async function runAll(core, prev) {
 test('Sistem kontrolü: her şey yolundayken tüm kontroller geçer; anahtar çıktıda yok', async () => {
   const w = await world({ seed: true }); okHandlers(w); w.core.secrets.set('openai', OKEY); w.core.runtime.port = 47821; w.core.runtime.preferred = true;
   try {
+    const kapali = (await w.core.rpc('diagRun', ['stt', { keys: 'ok', net: 'ok' }])).value; assert.equal(kapali.status, 'ok'); assert.match(kapali.detail, /Mikrofonla soru kapalı/); assert.equal(w.mock.reqs('openai.transcribe').length, 0, 'mikrofon kapalıyken deneme kaydı da gitmez'); w.core.settings.patch({ mikrofon: true });
     const list = (await w.core.rpc('diagList', [])).value;
     assert.deepEqual(list.map((c) => c.id), ['app', 'disk', 'content', 'keys', 'net', 'text', 'models', 'search', 'stt', 'tts', 'video']);
     const r = await runAll(w.core);
@@ -216,6 +217,7 @@ test('Sistem kontrolü: yanlış anahtar, eksik model, kota, arama ve ses hatala
     okHandlers(w); w.mock.on('openai.responses', (q, s) => send(s, 429, { error: { message: 'You exceeded your current quota, please check your plan and billing details.', code: 'insufficient_quota' } }));
     r = await runAll(w.core);
     assert.equal(r.text.status, 'fail'); assert.match(r.text.hint, /bakiye|günlük hak/);
+    w.core.settings.patch({ mikrofon: true });
     // arama ve ses tanıma çalışmıyor → yalnızca uyarı (seminer yine yapılır)
     okHandlers(w);
     w.mock.on('openai.responses', (q, s, e) => (e.json.tools ? send(s, 400, { error: { message: 'web_search is not supported' } }) : send(s, 200, { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: e.json.text ? '{"tamam":true}' : 'tamam' }] }] })));
@@ -252,6 +254,11 @@ test('Sistem kontrolü: internet yoksa bağımlı denemeler atlanır; kayıt kla
   assert.equal((await core.rpc('diagRun', ['yok', {}])).error.code, 'bad_request');
   assert.equal((await core.rpc('diagRun', [5, {}])).error.code, 'bad_request');
   assert.equal((await core.rpc('diagRun', ['x'.repeat(30), {}])).error.code, 'bad_request');
+});
+
+test('Sistem kontrolü: yalnızca görsel arşivi kapalıysa “internet yok” denmez, diğer denemeler sürer', async () => {
+  const w = await world({ seed: true, arsiv: () => Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ETIMEDOUT' } })) }); okHandlers(w); w.core.secrets.set('openai', OKEY);
+  try { const r = await runAll(w.core); assert.equal(r.net.status, 'warn'); assert.match(r.net.detail, /sunucusuna ulaşıldı.*Görsel arşivine \(Wikimedia\) ulaşılamadı: ETIMEDOUT/); assert.match(r.net.hint, /kendi görselinizi/); assert.equal(r.text.status, 'ok'); } finally { await w.close(); }
 });
 
 test('Sistem kontrolü yardımcıları: sessiz WAV geçerli, anahtar maskeleme', () => {

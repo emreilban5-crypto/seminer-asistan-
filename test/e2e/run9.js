@@ -14,8 +14,8 @@ async function ask(T) {
     w.core.settings.patch({ provider: 'gemini' }); w.core.secrets.set('gemini', 'g-anahtar-12345');
     const p = await open(c, w.url);
     await p.click('[data-row="soy"] button'); await p.waitForSelector('#vf'); await p.fill('#vu', ''); await p.check('#ok');
-    const go = await p.$('#go'); await go.click(); if (!(await p.$('#sk'))) { await T.sleep(300); }
-    await p.waitForSelector('#sk', { timeout: 10000 }); await T.toEnd(p); await p.click('#qb');
+    const go = await p.$('#go'); await go.click(); if (!(await p.$('#st'))) { await T.sleep(300); }
+    await p.waitForSelector('#st', { timeout: 10000 }); await T.toEnd(p); await p.click('#qb');
     // ücretsiz anahtar: web araması kota hatası verir, cevap yine gelir
     const tools = []; w.ai.fail = (n) => { const l = w.log[n - 1]; tools.push(!!l.tools); return l.tools ? { status: 429, body: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.' } } } : null; };
     w.log.length = 0; await p.fill('#qi', 'Oğuz Kağan kaç boyun atasıdır?'); await p.click('#qs'); await waitTxt(p, '#qa2', 'Bu olay 1919');

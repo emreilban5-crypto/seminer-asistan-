@@ -98,7 +98,7 @@ module.exports = async function (T) {
     ok('M adaylar yine YouTube’da doğrulandı (uydurma eleği çalışıyor)', (await p.$$('#vres input[name=vc]')).length === 2);
 
     // yazılı soru
-    await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 10000 });
+    await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#st', { timeout: 10000 });
     await T.toEnd(p); await p.click('#qb'); await p.fill('#qi', 'Kurtuluş Savaşı ne zaman başladı?'); const n1 = w.log.length; await p.click('#qs');
     await waitTxt(p, '#qa2', 'Bu olay 1919');
     const qa = w.log.slice(n1).find((x) => /Salondan bir soru geldi/.test(x.input)), kp = w.log[n1];
@@ -109,10 +109,10 @@ module.exports = async function (T) {
     // sesli soru: Gemini WAV’ı satır içi ses olarak alır
     const bm = await chromium.launch({ args: flags(speechWav) });
     try {
-      const cm = await newCtx(bm, w); await cm.grantPermissions(['microphone']);
+      w.core.settings.patch({ mikrofon: true }); const cm = await newCtx(bm, w); await cm.grantPermissions(['microphone']);
       const pm = await open(cm, w.url);
       if (await pm.$('#term')) { await pm.selectOption('#term', 'guz2026'); await pm.waitForFunction(() => document.querySelectorAll('[data-row]').length > 25); }
-      await pm.click('[data-row="soy"] button'); await pm.waitForSelector('#go'); await pm.click('#go'); await pm.waitForSelector('#sk', { timeout: 10000 });
+      await pm.click('[data-row="soy"] button'); await pm.waitForSelector('#go'); await pm.click('#go'); await pm.waitForSelector('#st', { timeout: 10000 });
       await T.toEnd(pm); await pm.click('#qb'); const t0 = w.geminiTranscribeReqs || 0, oa0 = w.transcribeReqs || 0;
       await pm.click('#qm');
       await pm.waitForFunction(() => document.querySelector('#qi').value.length > 0, null, { timeout: 25000 });

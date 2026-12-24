@@ -24,7 +24,7 @@ async function checkOne(url, fetchImpl, timeoutMs, base) {
 
 async function checkVideos(urls, fetchImpl, opts) {
   const list = (Array.isArray(urls) ? urls : []).slice(0, 8).map(String);
-  return Promise.all(list.map((u) => checkOne(u, fetchImpl, (opts && opts.timeoutMs) || 8000, opts && opts.base)));
+  return Promise.all(list.map((u) => checkOne(u, fetchImpl, (opts && opts.timeoutMs) || 15000, opts && opts.base)));
 }
 
 // --- YouTube Data API v3 ile arama (ücretsiz anahtar; günde 100 arama) ---

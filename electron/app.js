@@ -58,10 +58,13 @@ async function run(E, opts) {
   app.on('before-quit', () => { try { if (stat) stat.close(); if (core) core.localTts.stop(); } catch (e) { /* kapanış */ } });
 
   await app.whenReady();
+  // Node bağlantıyı kuramazsa kullanılan ikinci yol: tarayıcının ağ katmanı. Ayrı, diske yazmayan bir oturumdur; çerez tutmaz.
+  let ag = null; try { ag = session.fromPartition ? session.fromPartition('ag') : null; } catch (e) { ag = null; }
   try {
     core = createCore({
       dataDir, seedDir: opts.seedDir || path.join(ROOT, 'seed'), version: app.getVersion(),
-      secretCrypto: makeSecretCrypto(safeStorage, platform), fetchImpl: opts.fetchImpl,
+      secretCrypto: makeSecretCrypto(safeStorage, platform), fetchImpl: opts.fetchImpl, log,
+      tarayiciFetch: ag && ag.fetch ? (u, o) => ag.fetch(u, { ...o, credentials: 'omit' }) : undefined,
     });
     core.applySeed();
     stat = createStaticServer({ root: opts.rendererDir || path.join(ROOT, 'renderer') });
@@ -150,6 +153,24 @@ async function run(E, opts) {
       return { ok: true };
     } catch (x) { log('yazdır: ' + (x && x.message || x)); return { ok: false }; }
   });
+  // Yedek: dosya yerini her zaman kullanıcı seçer; sayfa dosya yolu göndermez.
+  let secilen = '';
+  const yedekle = (f) => async (e, a) => { if (!trusted(e)) return { ok: false, message: 'İzin verilmedi.' }; try { return await f(a); } catch (x) { log('yedek: ' + (x && x.message || x)); return { ok: false, message: x && x.code === 'yedek' ? x.message : 'Yedek işlemi tamamlanamadı.' }; } };
+  const ZIP = [{ name: 'Seminer Asistanı yedeği', extensions: ['zip'] }];
+  const yedekYeri = () => { const k = core.yedek.klasor(); try { if (k && fs.statSync(k).isDirectory()) return k; } catch (x) { /* USB takılı değil */ } try { return app.getPath('documents'); } catch (x) { return ''; } };
+  ipcMain.handle('seminer:yedek-al', yedekle(async (tercih) => {
+    const d = new Date(), g = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const r = await dialog.showSaveDialog(win, { title: 'Yedeği kaydet', defaultPath: path.join(yedekYeri(), 'Seminer Asistani yedek ' + g + '.zip'), filters: ZIP });
+    if (!r || r.canceled || !r.filePath) return { ok: false, cancelled: true };
+    return { ok: true, ...core.yedek.al(/\.zip$/i.test(r.filePath) ? r.filePath : r.filePath + '.zip', tercih) };
+  }));
+  ipcMain.handle('seminer:yedek-sec', yedekle(async () => {
+    secilen = ''; const r = await dialog.showOpenDialog(win, { title: 'Yedek dosyasını seç', defaultPath: yedekYeri(), filters: ZIP, properties: ['openFile'] });
+    if (!r || r.canceled || !r.filePaths || !r.filePaths[0]) return { ok: false, cancelled: true };
+    const o = core.yedek.oku(r.filePaths[0]); secilen = r.filePaths[0]; return { ok: true, ad: o.ad, at: o.at, surum: o.surum, say: o.say };
+  }));
+  ipcMain.handle('seminer:yedek-yukle', yedekle(async () => { if (!secilen) return { ok: false, message: 'Önce yedek dosyasını seçin.' }; const o = core.yedek.yukle(secilen); secilen = ''; look(); await icon(); return { ok: true, tercih: o.tercih }; }));
+  ipcMain.handle('seminer:yedek-gerial', yedekle(async () => { core.yedek.geriAl(); look(); await icon(); return { ok: true }; }));
   ipcMain.handle('seminer:open-external', (e, url) => {
     if (!trusted(e) || !guard.isSafeExternal(url)) return false;
     shell.openExternal(String(url)); return true;

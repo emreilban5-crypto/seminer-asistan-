@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { createMock, send, oaText, oaSearch, oaIncomplete, gmText, err, slow, drop } = require('./mockprov');
 const { createCore } = require('../core');
-const { extractJson } = require('../core/ai/util');
+const { extractJson, createFetch, agKodu, agAyari } = require('../core/ai/util');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'seminer-'));
 let mock;
@@ -187,8 +187,19 @@ test('Bağlantı denemesi: model listesi + küçük üretim, eksik model uyarıs
   r = await c.rpc('aiTest', []); assert.equal(r.value.ok, false); assert.equal(r.value.code, 'auth');
 });
 
+test('Mikrofonla soru: varsayılan kapalı; kapalıyken ses kaydı hiçbir sağlayıcıya gönderilmez, yalnızca açılınca gider', async () => {
+  for (const pr of ['openai', 'gemini']) {
+    const c = mk(pr), kac = () => mock.reqs('openai.transcribe').length + mock.reqs('gemini.generate').length; mock.on('openai.transcribe', (q, s) => send(s, 200, { text: 'merhaba' })); mock.on('gemini.generate', gmText('merhaba'));
+    const sor = () => c.rpc('sttTranscribe', [{ audio: new Uint8Array([1, 2, 3, 4]), mime: 'audio/wav' }]), n0 = kac();
+    assert.equal(c.settings.get().mikrofon, false); let r = await sor(); assert.equal(r.ok, false); assert.equal(r.error.code, 'mic_off'); assert.match(r.error.message, /gönderilmedi/); assert.equal(kac(), n0, 'hiçbir istek çıkmadı');
+    r = await c.rpc('settingsSet', [{ mikrofon: 'evet' }]); assert.equal(r.ok, false); r = await sor(); assert.equal(r.error.code, 'mic_off');
+    await c.rpc('settingsSet', [{ mikrofon: true }]); r = await sor(); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(kac(), n0 + 1);
+    await c.rpc('settingsSet', [{ mikrofon: false }]); r = await sor(); assert.equal(r.error.code, 'mic_off'); assert.equal(kac(), n0 + 1);
+  }
+});
+
 test('Ses: OpenAI çok parçalı form; Gemini yedek yol', async () => {
-  let c = mk('openai');
+  let c = mk('openai'); c.settings.patch({ mikrofon: true });
   mock.on('openai.transcribe', (req, res) => send(res, 200, { text: ' Merhaba dünya ', languages: [{ code: 'tr' }] }));
   let r = await c.rpc('sttTranscribe', [{ audio: new Uint8Array([1, 2, 3, 4]), mime: 'audio/webm;codecs=opus' }]);
   assert.equal(r.ok, true); assert.equal(r.value.text, 'Merhaba dünya');
@@ -196,7 +207,7 @@ test('Ses: OpenAI çok parçalı form; Gemini yedek yol', async () => {
   assert.match(q.headers['content-type'], /^multipart\/form-data; boundary=/);
   assert.match(body, /name="model"\r\n\r\ngpt-transcribe/); assert.match(body, /name="languages\[\]"\r\n\r\ntr/); assert.match(body, /name="file"; filename="ses\.webm"/);
   assert.equal(q.headers.authorization, 'Bearer sk-test-openai-1234');
-  c = mk('gemini');
+  c = mk('gemini'); c.settings.patch({ mikrofon: true });
   mock.on('gemini.generate', err(400, { error: { code: 400, message: 'audioTranscriptionConfig not supported', status: 'INVALID_ARGUMENT' } }), gmText('selam gençler'));
   r = await c.rpc('sttTranscribe', [{ audio: new Uint8Array([9, 9, 9]), mime: 'audio/webm' }]);
   assert.equal(r.ok, true); assert.equal(r.value.text, 'selam gençler');
@@ -206,7 +217,7 @@ test('Ses: OpenAI çok parçalı form; Gemini yedek yol', async () => {
   assert.equal(g[0].json.contents[0].parts[0].inlineData.data, Buffer.from([9, 9, 9]).toString('base64'));
   assert.equal(g[1].url, '/v1beta/models/gemini-3.8-flash:generateContent'); assert.match(g[1].json.contents[0].parts[0].text, /Türkçe konuşmayı/);
   mock.reset(); mock.on('openai.transcribe', (q2, s) => send(s, 200, { text: '' }));
-  c = mk('openai'); mock.on('openai.transcribe', (q2, s) => send(s, 200, { text: '' }));
+  c = mk('openai'); c.settings.patch({ mikrofon: true }); mock.on('openai.transcribe', (q2, s) => send(s, 200, { text: '' }));
   r = await c.rpc('sttTranscribe', [{ audio: new Uint8Array([1]), mime: 'audio/webm' }]); assert.equal(r.error.code, 'empty');
 });
 
@@ -359,6 +370,23 @@ test('kaynak anılmaz: “metne göre / yazara göre” temizlenir, kalan kaynak
   });
 });
 
+test('hazır soru-cevap: 31 konunun hepsinde 12 soru var, kurallara uyar, bilgi sorusunu yinelemez; bozuk öğe elenir', () => {
+  const R = path.join(__dirname, '..', 'renderer'), src = fs.readFileSync(path.join(R, 'app.js'), 'utf8'), html = fs.readFileSync(path.join(R, 'index.html'), 'utf8'), metin = JSON.parse(fs.readFileSync(path.join(R, 'seminer-pdf.json'), 'utf8'));
+  const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); }, satir = (re) => src.split('\n').filter((x) => re.test(x)).join('\n');
+  const kod = [cut('function fold(', 'function uniqSlug('), satir(/TN=\[|TO=\[|UN=\[|UO=\[/), cut('function numWord(', 'function fixE('), cut('var ATTR=', 'function tidy(d)'), satir(/^(var .*SW=|function nz\(|function stems\()/), cut('function scSec(', 'async function scUret(')].join('\n');
+  const { scSec, alnum } = new Function(kod + ';return {scSec,alnum}')(), L = JSON.parse(/id="scb">([^]*?)<\/script>/.exec(html)[1]), Q = { anadolu: JSON.parse(/id="ana">([^]*?)<\/script>/.exec(html)[1]), sevr: new Function('return ' + /SEVR=(\[[^]*?\n\]);/.exec(src)[1])() };
+  const dir = path.join(__dirname, '..', 'seed', 'packages'); for (const f of fs.readdirSync(dir)) { const p = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); L[f.slice(0, -5)] = p.sc; Q[f.slice(0, -5)] = p.slides; }
+  assert.equal(Object.keys(L).length, 31); const hep = new Set();
+  for (const id of Object.keys(L)) {
+    const qz = Q[id].filter((s) => s.k === 'quiz'); assert.equal(L[id].length, 12, id); assert.deepEqual(scSec(L[id], metin[id], qz), L[id], id);
+    for (const x of L[id]) { assert.ok(!hep.has(id + alnum(x.s))); hep.add(id + alnum(x.s)); assert.ok(!qz.some((q) => alnum(q.q) === alnum(x.s)), x.s); }
+    const v = Q[id].find((s) => s.k === 'video'); assert.ok(!v || !/düğme/.test(v.n), id);  // video bitince kendiliğinden ilerler
+  }
+  const iyi = { s: 'Kızılelma neden önemli?', c: 'Milletimizin ortak ülküsünü anlattığı için önemlidir ve bizi birleştirir.' };
+  const kotu = [{ s: 'Soru işareti yok', c: iyi.c }, { s: 'Kaç yıl sürdü acaba?', c: 'Tam 98765 yıl sürdü ve sonunda bütün millet bir araya geldi.' }, { s: 'Kim anlatıyor bunu?', c: 'Yazar bunu böyle anlatır, metinde uzun uzun geçer bu konu.' }, { s: 'Ayrıntısı nerede?', c: 'Bunun ayrıntısını hocanıza sorun, size en doğrusunu söyler.' }, { s: 'Kısa mı bu?', c: 'Evet.' }, { s: 'Parantez olur mu?', c: 'Olmaz çünkü sesli okunacak (parantez okunmaz) ve kulağa kötü gelir.' }, null, { s: 5, c: 6 }, iyi];
+  assert.deepEqual(scSec([iyi, ...kotu], 'Kızılelma ülküsü', []), [iyi]); assert.deepEqual(scSec([iyi], 'x', [{ q: 'Kızılelma neden önemlidir?' }]), []);
+});
+
 // ---------- çalışan modeli kendisi bulma ----------
 const gmodel = (q) => decodeURIComponent(/models\/([^:]+):/.exec(q.url)[1]);
 const LISTE = ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash-tts', 'gemini-4-live', 'gemini-9-flash', 'gemma-4-31b-it'];
@@ -406,9 +434,48 @@ test('Model seçimi: hepsi doluysa ne zaman yenileneceği söylenir; geçersiz a
 });
 
 test('Ses tanıma ve bulut sesi de çalışan modele geçer; ses aynı önbellek anahtarıyla saklanır', async () => {
-  let c = mk('gemini'); google(['gemini-4-hydrogen'], { 'gemini-3.5-transcribe': [429, LIM0], 'gemini-transcribe-1': [404, N404] });
+  let c = mk('gemini'); c.settings.patch({ mikrofon: true }); google(['gemini-4-hydrogen'], { 'gemini-3.5-transcribe': [429, LIM0], 'gemini-transcribe-1': [404, N404] });
   let r = await c.rpc('sttTranscribe', [{ audio: new Uint8Array([9, 9, 9]), mime: 'audio/webm' }]); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(denenen().pop(), 'gemini-4-hydrogen');
   c = mk('gemini'); mock.on('gemini.interactions', (q, s, e) => (e.json.model === 'gemini-3.8-flash-tts' ? send(s, 429, DOLU) : inter(wavB64(1200, 24000))(q, s, e)));
   r = await speak(c, { text: 'Birinci cümle.' }); assert.equal(r.ok, true, JSON.stringify(r)); r = await speak(c, { text: 'İkinci cümle.' }); assert.deepEqual(mock.reqs('gemini.interactions').map((x) => x.json.model), ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-lite-tts']);
   r = await speak(c, { text: 'Birinci cümle.' }); assert.equal(r.value.cached, true); assert.equal(mock.reqs('gemini.interactions').length, 3);
+});
+
+// ---------- dayanıklı bağlantı (telefon interneti) ----------
+const agHata = (code) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+
+test('Bağlantı: kurulamazsa aynı istek tarayıcı yolundan gider, çalışan yol başa geçer; ulaşmış istek yinelenmez', async () => {
+  const say = { n: 0, t: 0 }, gun = []; let n = async () => { throw agHata('ETIMEDOUT'); }, t = async () => new Response('tamam');
+  const f = createFetch({ node: (...a) => { say.n++; return n(...a); }, tarayici: (...a) => { say.t++; return t(...a); }, log: (m) => gun.push(m) });
+  assert.equal(await (await f('https://ornek.test/a?key=GIZLI', { method: 'POST', body: '{}' })).text(), 'tamam'); assert.deepEqual(say, { n: 1, t: 1 }); assert.equal(f.yol(), 'tarayici');
+  assert.match(gun[0], /ornek\.test ETIMEDOUT/); assert.ok(!gun.join().includes('GIZLI'), 'günlüğe adresin yalnızca sunucu adı yazılır');
+  await f('https://ornek.test/b'); assert.deepEqual(say, { n: 1, t: 2 }, 'çalışan yol hatırlanır');
+  t = async () => { throw new Error('net::ERR_INTERNET_DISCONNECTED'); }; n = async () => new Response('n'); assert.equal(await (await f('https://ornek.test/c')).text(), 'n'); assert.equal(f.yol(), 'node');
+  // ikisi de kapalı: ilk hatanın kodu korunur
+  n = async () => { throw agHata('ENOTFOUND'); }; await assert.rejects(f('https://ornek.test/d'), (e) => agKodu(e) === 'ENOTFOUND');
+  // istek sunucuya ulaşmışken kopma: POST ikinci kez gitmez, GET gider
+  n = async () => { throw agHata('ECONNRESET'); }; t = async () => new Response('t'); say.t = 0; await assert.rejects(f('https://ornek.test/e', { method: 'POST', body: '{}' })); assert.equal(say.t, 0); assert.equal(await (await f('https://ornek.test/e')).text(), 't');
+  // durdurulan istek ve HTTP hataları yedek yola gitmez
+  const ac = new AbortController(); ac.abort(); const g = createFetch({ node: async () => { throw agHata('ETIMEDOUT'); }, tarayici: async () => { throw new Error('gitmemeli'); } }); await assert.rejects(g('https://ornek.test/f', { signal: ac.signal }), /fetch failed/);
+  const h = createFetch({ node: async () => new Response('x', { status: 503 }), tarayici: async () => { throw new Error('gitmemeli'); } }); assert.equal((await h('https://ornek.test/g')).status, 503);
+  assert.equal(agKodu(Object.assign(new TypeError('fetch failed'), { cause: new AggregateError([Object.assign(new Error('x'), { code: 'EHOSTUNREACH' })]) })), 'EHOSTUNREACH'); assert.equal(agKodu(null), '');
+});
+
+test('Bağlantı: adres başına bekleme süresi uzatılır', () => { const net = require('net'); agAyari(); assert.equal(net.getDefaultAutoSelectFamilyAttemptTimeout(), 2500); });
+
+test('Slayt görselleri: tek aksaklıkta yeniden dener, hatanın gerçek nedenini söyler', async () => {
+  const { createImages } = require('../core/images'), kay = new Map();
+  const store = { get: (k) => (kay.has(k) ? { exists: true, data: kay.get(k) } : { exists: false }), set: (k, v) => kay.set(k, v), del: (k) => kay.delete(k), list: () => [] };
+  const ai = { run: async ({ id }) => ({ value: /^gplan/.test(id) ? { slaytlar: [{ no: 1, madde: [], ara: ['Ankara Kalesi'] }] } : { sec: [{ slayt: 1, aday: [1], yazi: 'Ankara Kalesi' }] } }) };
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const SONUC = JSON.stringify({ query: { pages: [{ title: 'File:Ankara Kalesi.jpg', index: 1, imageinfo: [{ mime: 'image/jpeg', width: 1600, height: 1000, thumburl: 'https://upload.wikimedia.org/x.jpg', url: 'https://upload.wikimedia.org/x.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Ankara_Kalesi.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, License: { value: 'cc-by-sa-4.0' }, Artist: { value: 'A' }, ImageDescription: { value: 'Ankara Kalesi' } } }] }] } });
+  let ara, dosya; const mkI = (o) => { kay.clear(); return createImages({ dir: path.join(tmp(), 'g'), store, ai, tekrarMs: 1, ...o, fetchImpl: (u, x) => (String(u).startsWith('https://upload.') ? dosya(x) : ara(x)) }); };
+  const git = (im) => im.find({ id: 'konu', title: 'Ankara', slides: [{ key: 's1', t: 'Ankara Kalesi', b: ['Kale'] }] });
+  let k = 0; ara = async () => { if (!k++) throw agHata('ECONNRESET'); return new Response(SONUC); }; dosya = async () => new Response(PNG);
+  let r = await git(mkI()); assert.equal(k, 2); assert.equal(r.added, 1, 'bir kez kopan arama yeniden denenir');
+  ara = async () => { throw agHata('ETIMEDOUT'); }; await assert.rejects(git(mkI()), (e) => e.code === 'network' && /ulaşılamadı.*\(ETIMEDOUT\)/.test(e.message));
+  ara = async () => new Response('x', { status: 429 }); await assert.rejects(git(mkI()), (e) => e.code === 'rate_limited' && /İnternetinizde sorun yok/.test(e.message));
+  k = 0; ara = async () => { k++; return new Response('x', { status: 403 }); }; await assert.rejects(git(mkI()), (e) => e.code === 'provider_error' && /geri çevirdi \(403\)/.test(e.message)); assert.equal(k, 1, 'reddedilen istek yinelenmez');
+  ara = (x) => new Promise((_, no) => x.signal.addEventListener('abort', () => no(x.signal.reason))); await assert.rejects(git(mkI({ istekMs: 30 })), (e) => e.code === 'timeout' && /Bağlantı yavaş/.test(e.message));
+  ara = async () => new Response(SONUC); dosya = async () => { throw agHata('ETIMEDOUT'); }; await assert.rejects(git(mkI()), (e) => e.code === 'network');
 });

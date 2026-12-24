@@ -112,4 +112,35 @@ function classifyHttp(provider, status, body, headers) {
   return new ApiError('provider_error', name + ' beklenmeyen bir yanıt verdi (' + status + ').', extra);
 }
 
-module.exports = { ApiError, sleep, extractJson, linkedSignal, classifyHttp, PROVIDER_NAMES };
+// ---------- dayanıklı bağlantı ----------
+// Node’un kendi bağlantısı her adrese yalnızca 250 ms tanır; telefon interneti gibi geç yanıt veren ağlarda bütün adresler
+// denenip “bağlanılamadı” hatası çıkar (nodejs/node#54359). Süre uzatılır, önce IPv4 denenir. Yine kurulamazsa aynı istek
+// tarayıcının ağ yolundan (Chromium: sistemin vekil sunucusu ve sertifikalarıyla) gönderilir; çalışan yol sonraki isteklerde başa geçer.
+const HAT = /^(ETIMEDOUT|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ENETDOWN|EADDRNOTAVAIL|ENOTFOUND|EAI_\w+|UND_ERR_CONNECT_TIMEOUT|CERT_\w+|UNABLE_TO_\w+|SELF_SIGNED\w*|DEPTH_ZERO\w*|ERR_(TLS|SSL)_\w+|ERR_(NAME|INTERNET|ADDRESS|NETWORK|PROXY|TUNNEL|CERT|SSL|DNS|SOCKS)_\w+|ERR_CONNECTION_(REFUSED|TIMED_OUT|FAILED))$/;
+const KOPMA = /^(ECONNRESET|EPIPE|UND_ERR_SOCKET|ERR_CONNECTION_(ABORTED|RESET|CLOSED)|ERR_EMPTY_RESPONSE)$/;
+function agKodu(e) {
+  const l = [e, e && e.cause, ...((e && e.cause && e.cause.errors) || []), ...((e && e.errors) || [])];
+  for (const x of l) { const c = x && typeof x.code === 'string' && x.code; if (c) return c; }
+  const m = /net::(ERR_\w+)/.exec(String((e && e.message) || '')); return m ? m[1] : '';
+}
+function agAyari() {
+  try { const net = require('net'); if (net.setDefaultAutoSelectFamilyAttemptTimeout) net.setDefaultAutoSelectFamilyAttemptTimeout(2500); require('dns').setDefaultResultOrder('ipv4first'); } catch (e) { /* eski sürüm: varsayılanla sürer */ }
+}
+function createFetch({ node, tarayici, log }) {
+  const yollar = [['node', node], ['tarayici', tarayici]].filter((y) => y[1]); let ilk = 0;
+  const f = async (url, init) => {
+    const o = init || {}, ad = () => { try { return new URL(String(url)).hostname; } catch (e) { return ''; } }, guvenli = !o.method || /^(GET|HEAD)$/i.test(o.method);
+    if (yollar.length < 2 || o.redirect === 'manual') return yollar[0][1](url, init);  // tarayıcı yolu yönlendirme başlığını vermez
+    const a = ilk, b = 1 - ilk;
+    try { return await yollar[a][1](url, init); } catch (e) {
+      const k = agKodu(e); if ((o.signal && o.signal.aborted) || !(HAT.test(k) || (guvenli && KOPMA.test(k)))) throw e;  // sunucuya ulaşmış bir istek ikinci kez gönderilmez
+      if (log) log('bağlantı (' + yollar[a][0] + '): ' + ad() + ' ' + k);
+      let r; try { r = await yollar[b][1](url, init); } catch (e2) { if (o.signal && o.signal.aborted) throw e2; if (log) log('bağlantı (' + yollar[b][0] + '): ' + ad() + ' ' + (agKodu(e2) || String(e2 && e2.message).slice(0, 80))); ilk = 0; throw e; }
+      ilk = b; return r;
+    }
+  };
+  f.yol = () => yollar[ilk][0];
+  return f;
+}
+
+module.exports = { ApiError, sleep, extractJson, linkedSignal, classifyHttp, PROVIDER_NAMES, createFetch, agKodu, agAyari };

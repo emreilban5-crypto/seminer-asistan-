@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { checkVideos } = require('./video');
-const { PROVIDER_NAMES } = require('./ai/util');
+const { PROVIDER_NAMES, agKodu } = require('./ai/util');
 
 const HINTS = {
   no_key: 'Ayarlar’dan API anahtarını ekleyin.',
@@ -92,18 +92,23 @@ function createDiag(d) {
         const out = [];
         for (const p of hosts) {
           const url = (st.baseUrl && st.baseUrl[p]) || '';
-          const t0 = Date.now(), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 10000);
+          const t0 = Date.now(), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000);
           try {
             const r = await fetchOf()(url, { signal: ctl.signal });
             try { await r.arrayBuffer(); } catch (e) { /* gövde önemsiz */ }
             out.push((PROVIDER_NAMES[p] || p) + ' sunucusuna ulaşıldı (' + (Date.now() - t0) + ' ms)');
           } catch (e) {
             clearTimeout(tm);
-            return res('fail', (PROVIDER_NAMES[p] || p) + ' sunucusuna ulaşılamadı: ' + short(e && (e.cause && e.cause.code || e.name === 'AbortError' && 'zaman aşımı' || e.message), 80), HINTS.network, { code: 'network' });
+            return res('fail', (PROVIDER_NAMES[p] || p) + ' sunucusuna ulaşılamadı: ' + short(agKodu(e) || (e && e.name === 'AbortError' && 'zaman aşımı') || (e && e.message), 80), HINTS.network, { code: 'network' });
           }
           clearTimeout(tm);
         }
-        return res('ok', out.join(' · '));
+        // Görsel arşivi ayrıca denenir: sağlayıcı açık olsa da bazı ağlarda bu adrese ulaşılamayabilir.
+        const c2 = new AbortController(), t2 = setTimeout(() => c2.abort(), 15000), yol = fetchOf().yol && fetchOf().yol() === 'tarayici' ? ' · yedek bağlantı yolu kullanılıyor' : '';
+        try { const r = await fetchOf()('https://commons.wikimedia.org/w/api.php?action=query&meta=siteinfo&format=json', { signal: c2.signal, headers: { 'User-Agent': 'SeminerAsistani/1.0 (masaustu egitim uygulamasi)' } }); try { await r.arrayBuffer(); } catch (e) { /* gövde önemsiz */ } out.push('görsel arşivine ulaşıldı'); }
+        catch (e) { return res('warn', out.join(' · ') + yol + ' · Görsel arşivine (Wikimedia) ulaşılamadı: ' + short(agKodu(e) || (e && e.name === 'AbortError' && 'zaman aşımı') || (e && e.message), 80), 'Slaytlara otomatik görsel konamaz; kendi görselinizi koyabilir ya da başka bir internetle deneyebilirsiniz.'); }
+        finally { clearTimeout(t2); }
+        return res('ok', out.join(' · ') + yol);
       },
     },
     {
@@ -148,6 +153,7 @@ function createDiag(d) {
     {
       id: 'stt', title: 'Ses tanıma (mikrofonla soru için)', needs: ['keys', 'net'], paid: true,
       async run() {
+        if (d.settings.get().mikrofon !== true) return res('ok', 'Mikrofonla soru kapalı; ses kaydı alınmaz ve gönderilmez. Sorular yazılarak sorulur.');
         try {
           await d.ai.transcribe({ audio: silentWav(1000), mime: 'audio/wav' });
           return res('ok', 'Ses tanıma hizmeti yanıt verdi.');

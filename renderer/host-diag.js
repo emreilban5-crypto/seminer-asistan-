@@ -35,6 +35,7 @@
       var d = [];
       try { d = await md.enumerateDevices(); } catch (e) { return res('warn', 'Ses aygıtları listelenemedi.', 'Sesli soru çalışmayabilir; soruları yazarak sorabilirsiniz.'); }
       var mi = d.filter(function (x) { return x.kind === 'audioinput'; }).length, so = d.filter(function (x) { return x.kind === 'audiooutput'; }).length;
+      if (!HX.mik) return so ? res('ok', 'Hoparlör: ' + so + '. Mikrofonla soru kapalı; sorular yazılarak sorulur.') : res('warn', 'Hoparlör bulunamadı.', 'Seminerin duyulması için bir hoparlör takın.');
       if (!mi) return res('warn', 'Mikrofon bulunamadı' + (so ? ' (hoparlör: ' + so + ')' : '') + '.', 'Sesli soru için bir mikrofon takın; soruları yazarak da sorabilirsiniz.');
       return res('ok', 'Mikrofon: ' + mi + ' · hoparlör: ' + so + '. Mikrofonu “Mikrofonu dene” ile sınayabilirsiniz.');
     } },
@@ -152,7 +153,7 @@
     var o = $('hx-sys-aud'), b = $('hx-sys-mic'), md = navigator.mediaDevices, my = ++seq;
     stopAudio();
     if (!md || !md.getUserMedia) { o.className = 'mu hx-bad'; o.textContent = 'Bu ortamda mikrofon kullanılamıyor.'; return; }
-    b.disabled = true; o.className = 'mu'; o.textContent = 'Mikrofon açılıyor…';
+    b.disabled = true; o.className = 'mu'; o.textContent = 'Mikrofon açılıyor… Bu deneme bilgisayardan çıkmaz.';
     try {
       var stream = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
       if (my !== seq || !dlg.hasAttribute('open')) { stream.getTracks().forEach(function (t) { t.stop(); }); b.disabled = false; return; }
@@ -191,7 +192,7 @@
   }
 
   // ---------- açma düğmeleri ----------
-  (HX.quick = HX.quick || []).push({ id: 'hx-sys-open', title: 'Sistem kontrolü', build: build, show: function () { if (!wired) { wired = true; wire(); } }, hide: closed,
+  (HX.quick = HX.quick || []).push({ id: 'hx-sys-open', title: 'Sistem kontrolü', build: build, show: function () { if (!wired) { wired = true; wire(); } $('hx-sys-mic').hidden = !HX.mik; }, hide: closed,
     icon: '<path d="M12 2.800 4.500 5.700v5.500c0 4.600 3.100 8.100 7.500 10 4.400-1.900 7.500-5.400 7.500-10V5.700Z"/><path d="m8.500 12 2.500 2.500 4.600-5"/>' });
 
 })();

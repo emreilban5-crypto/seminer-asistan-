@@ -1,4 +1,4 @@
-/* Üst menü (Takvim, Kayıtlar ve raporlar, Dönemler, Ayarlar), dönem kapatma, “Seminere hazır mı?” kontrolü, geçen seminerin
+/* Yedekleme, üst menü (Takvim, Kayıtlar ve raporlar, Dönemler, Ayarlar), dönem kapatma, “Seminere hazır mı?” kontrolü, geçen seminerin
    hatırlatılması, duyuru afişi ve video bitince kendiliğinden devam. Sayfaya __hx kancalarıyla bağlanır. */
 (function () {
   'use strict';
@@ -100,11 +100,13 @@
       else { var p = null; for (var i = 0; i < 40 && !(p = HX.prepState && HX.prepState()); i++) await new Promise(function (r) { setTimeout(r, 100); }); if (p && p.have >= p.total) ek('ok', 'Bütün sesler hazır (' + p.total + ' parça); internet kesilse de anlatım sürer.'); else ek('eksik', 'Sesler hazır değil' + (p ? ' (' + p.have + '/' + p.total + ')' : '') + '.', 'Yukarıdaki “Sesleri önceden hazırla” bölümünde “' + (p && p.have ? 'Devam et' : 'Şimdi hazırla') + '”ya basın.'); }
       // internet ve video
       var net = null; try { net = await call('diagRun', ['net', {}]); } catch (e) { net = null; }
-      var bag = !!net && net.status === 'ok'; if (bag) ek('ok', 'İnternet bağlantısı var.'); else ek('eksik', 'İnternete ya da yapay zekâ sağlayıcısına ulaşılamadı.', 'Video ve “Soru sor” internet ister. Bağlantıyı kontrol edin.');
+      var bag = !!net && net.status !== 'fail'; if (bag) ek('ok', 'İnternet bağlantısı var.'); else ek('eksik', 'İnternete ya da yapay zekâ sağlayıcısına ulaşılamadı.', 'Video internet ister. Bağlantıyı kontrol edin.');
       var v = ($('vu') || {}).value || ''; v = v.trim();
       if (!v) ek('eksik', 'Video seçilmedi; video durağı atlanır.', '“En uygun videoyu uygulama bulsun”a basın ya da bağlantıyı yapıştırın.');
       else if (bag) { var c = null; try { c = (await call('videoCheck', [[v]]))[0]; } catch (e) { c = null; } if (c && c.ok) ek('ok', 'Video bulundu' + (c.title ? ': ' + c.title : '') + '.'); else if (c && c.ok === false) ek('eksik', /youtu\.?be/.test(v) ? 'Bu video artık yok, gizli ya da burada oynatılamıyor.' : 'Bu bağlantı YouTube videosu değil; seminer içinde oynamaz.', 'Başka bir video seçin.'); else ek('bilgi', 'Video denetlenemedi.', 'Başlamadan önce bir kez açıp bakın.'); }
-      if (!s || !s.hasKey[s.settings.provider]) ek('eksik', 'Yapay zekâ anahtarı yok; “Soru sor” çalışmaz.', 'Ayarlar → Yapay zekâ bölümünden ekleyin.'); else ek('ok', '“Soru sor” için anahtar kayıtlı.');
+      var q = HX.soruDurum && HX.soruDurum(ctx.id);
+      if (q && q.n) ek('ok', q.n + ' hazır soru ve cevap onaylı; internet gerekmez.'); else if (q && q.var) ek('eksik', 'Hazır sorular henüz onaylanmadı.', 'Yukarıdaki “Hazır sorular ve cevaplar” bölümünü okuyup işaretleyin.'); else ek('bilgi', 'Bu konunun hazır sorusu yok.', 'İsterseniz “Hazır sorular ve cevaplar” bölümünden hazırlayın ya da kendiniz ekleyin.');
+      if (s && s.settings.soruAI && !s.hasKey[s.settings.provider]) ek('eksik', 'Yapay zekâ anahtarı yok; listede olmayan soru sorulamaz.', 'Ayarlar → Yapay zekâ bölümünden ekleyin.');
       if ($('ok') && $('ok').checked) ek('ok', 'İçerik onaylandı.'); else ek('eksik', 'İçerik henüz onaylanmadı.', 'PDF ile karşılaştırıp aşağıdaki onay kutusunu işaretleyin.');
       if (!u.isConnected) return; b.disabled = false; b.textContent = 'Yeniden kontrol et'; S.className = n ? 'hx-bad' : 'okt'; S.textContent = n ? n + ' eksik var. Tamamlayıp yeniden kontrol edin.' : 'Seminere hazır.' + (uy ? ' Yukarıdaki not isteğe bağlıdır.' : '');
     };
@@ -137,25 +139,26 @@
   };
 
   // ---------- video bitince kendiliğinden devam ----------
-  // YouTube oynatıcısı durumunu sayfaya bildirir (enablejsapi). Bildirim gelmezse “Video bitti, devam et” düğmesi yine çalışır.
+  // YouTube oynatıcısı durumunu sayfaya bildirir (enablejsapi): bitince ya da video oynatılamayınca kendiliğinden ilerlenir. Bildirim hiç gelmezse “Videoyu bitir, devam et” düğmesi çalışır.
   HX.onVideo = function (x) {
     var f = x.frame, bitti = false, tm = 0, iv = 0, n = 0;
     var yolla = function (o) { try { f.contentWindow.postMessage(JSON.stringify(o), '*'); } catch (e) { /* çerçeve kapandı */ } };
     var temiz = function () { clearInterval(iv); clearInterval(tm); window.removeEventListener('message', al); };
-    function son() {
-      if (bitti || !f.isConnected) return; bitti = true; var k = 5, d = $('nx'), p = html('<p id="hx-vs" role="status"></p>').firstChild, bek = el('button', { type: 'button', id: 'hx-vb' }, 'Bekle'); if (!d) return;
-      d.parentNode.parentNode.insertBefore(p, d.parentNode.nextSibling); var yaz = function () { p.textContent = 'Video bitti. ' + k + ' saniye sonra devam ediliyor. '; p.appendChild(bek); }; yaz();
-      bek.onclick = function () { clearInterval(tm); p.textContent = 'Hazır olunca “Video bitti, devam et”e basın.'; };
+    function son(neden, sn) {
+      if (bitti || !f.isConnected) return; bitti = true; clearInterval(iv); var k = sn || 5, bas = neden || 'Video bitti.', d = $('nx'), p = html('<p id="hx-vs" role="status"></p>').firstChild, bek = el('button', { type: 'button', id: 'hx-vb' }, 'Bekle'); if (!d) return;
+      d.parentNode.parentNode.insertBefore(p, d.parentNode.nextSibling); var yaz = function () { p.textContent = bas + ' ' + k + ' saniye sonra devam ediliyor. '; p.appendChild(bek); }; yaz();
+      bek.onclick = function () { clearInterval(tm); p.textContent = 'Hazır olunca “Videoyu bitir, devam et”e basın.'; };
       tm = setInterval(function () { if (!f.isConnected) { temiz(); return; } if (--k <= 0) { temiz(); x.next(); } else yaz(); }, 1000);
     }
     function al(e) {
       if (!f.isConnected) { temiz(); return; } if (e.source !== f.contentWindow || !/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(e.origin)) return;
       var m = null; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (z) { return; } if (!m) return; clearInterval(iv);
       if ((m.event === 'onStateChange' && m.info === 0) || (m.event === 'infoDelivery' && m.info && m.info.playerState === 0)) son();
-      if (m.event === 'onError' && !$('hx-ve')) { var d = $('nx'); if (d) d.parentNode.parentNode.insertBefore(html('<p id="hx-ve" class="hx-bad" role="status">Video burada oynatılamıyor. “Video açılmazsa yeni sekmede aç” bağlantısını kullanın.</p>'), d.parentNode.nextSibling); }
+      if (m.event === 'onError') son('Video burada oynatılamıyor; izlemek isterseniz “Bekle”ye basıp yeni sekmede açın.', 15);
     }
     window.addEventListener('message', al);
-    iv = setInterval(function () { if (!f.isConnected || ++n > 40) { clearInterval(iv); return; } yolla({ event: 'listening', id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }); }, 500);
+    // Windows telefon internetinde yanlışlıkla “internet yok” diyebilir: hemen atlanmaz, 20 saniye oynatıcıdan haber beklenir.
+    iv = setInterval(function () { if (!f.isConnected || ++n > 40) { clearInterval(iv); if (f.isConnected && navigator.onLine === false) son('İnternet yok, video açılamıyor.', 10); return; } yolla({ event: 'listening', id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }); }, 500);
   };
 
   // ---------- duyuru afişi ----------
@@ -206,6 +209,48 @@
     var o = [], c = ''; String(t || '').split(/\s+/).forEach(function (s) { var n = c ? c + ' ' + s : s; if (c && g.measureText(n).width > w) { o.push(c); c = s; } else c = n; }); if (c) o.push(c);
     if (o.length > en) { o = o.slice(0, en); while (o[en - 1] && g.measureText(o[en - 1] + '…').width > w) o[en - 1] = o[en - 1].replace(/\s*\S+$/, ''); o[en - 1] += '…'; } return o;
   }
+
+  // ---------- yedekleme ----------
+  var TERCIH = /^(sem:(pref|term|salon|afis|hatirlat)|hx:(look|acilis))$/;
+  var tercih = function () { var o = {}; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (TERCIH.test(k)) o[k] = localStorage.getItem(k); } } catch (e) { /* tercihsiz */ } return o; };
+  var boyut = function (n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
+  var sayi = function (s) { return [s.seminer + ' seminer kaydı', s.paket + ' konu paketi', s.donem ? s.donem + ' ek dönem' : '', s.foto ? s.foto + ' rapor fotoğrafı' : ''].filter(Boolean).join(', '); };
+  var ybox = null, YD = null;
+  function yedekBolum() {
+    ybox = el('div', { id: 'hx-yed' });
+    ybox.innerHTML = '<h3>Yedek al</h3><p class="mu">Seminer kayıtları, raporlar, fotoğraflar, onaylar, dönemler ve ayarlar tek dosyaya yazılır. Dosyayı USB belleğe ya da başka bir bilgisayara koyun: aynı bilgisayarda duran yedek, bilgisayar bozulunca işe yaramaz.</p><div class="row"><button type="button" class="m" id="hx-yal">Yedek al</button></div><p id="hx-yson" class="mu"></p>' +
+      '<h3>Yedekten geri yükle</h3><p class="mu">Seçtiğiniz yedek şimdiki kayıtların yerine geçer. Şimdiki kayıtlar silinmez, bu bilgisayarda saklanır.</p><div class="row"><button type="button" id="hx-ysec">Yedek dosyası seç…</button><button type="button" id="hx-ygeri" hidden>Son yüklemeyi geri al</button></div><div id="hx-yonay"></div><p id="hx-yst" role="status"></p>' +
+      '<p class="mu">API anahtarları güvenlik için yedeğe konmaz; yeni bilgisayarda bir kez girilir. Hazırlanan sesler de konmaz, yeniden hazırlanır. Yedekte fotoğraflar ve konu metinleri şifresiz durur, dosyayı yalnızca yetkili kişilerle paylaşın.</p>'; return ybox;
+  }
+  var yst = function (t, c) { var o = $('hx-yst'); o.className = c || 'mu'; o.textContent = t; };
+  async function yedekGoster() {
+    if (!$('hx-yal').onclick) {
+      $('hx-yal').onclick = yedekAl; $('hx-ysec').onclick = yedekSec;
+      $('hx-ygeri').onclick = async function () { var b = this; if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Emin misiniz? Geri al'; setTimeout(function () { b.dataset.arm = ''; b.textContent = 'Son yüklemeyi geri al'; }, 4000); return; } var r = await host.restoreUndo(); if (r && r.ok) location.reload(); else yst((r && r.message) || 'Geri alınamadı.', 'hx-bad'); };
+    }
+    yst(''); $('hx-yonay').textContent = ''; try { YD = await call('yedekDurum'); } catch (e) { YD = null; }
+    $('hx-yson').textContent = YD && YD.son ? 'Son yedek: ' + gun(YD.son.at) + ' (' + YD.son.ad + ')' : 'Henüz yedek alınmadı.'; $('hx-ygeri').hidden = !(YD && YD.geri);
+  }
+  async function yedekAl() {
+    if (!host || !host.backup) return; var b = $('hx-yal'); b.disabled = true; yst('Yedek hazırlanıyor…'); var r = null; try { r = await host.backup(tercih()); } catch (e) { r = null; } b.disabled = false;
+    if (r && r.ok) { await yedekGoster(); yst('Yedek alındı ve doğrulandı: ' + r.ad + ' (' + boyut(r.bayt) + ', ' + sayi(r.say) + ').' + (r.atlanan ? ' ' + r.atlanan + ' bozuk kayıt alınamadı.' : '') + (r.ayni ? ' Bu dosya aynı bilgisayarda; bir kopyasını USB belleğe de koyun.' : ''), 'okt'); var h = $('hx-yhat'); if (h) h.remove(); } else yst(r && r.cancelled ? '' : (r && r.message) || 'Yedek alınamadı.', 'hx-bad');
+  }
+  async function yedekSec() {
+    if (!host || !host.restorePick) return; yst('Yedek denetleniyor…'); var r = null; try { r = await host.restorePick(); } catch (e) { r = null; } $('hx-yonay').textContent = '';
+    if (!r || !r.ok) { yst(r && r.cancelled ? '' : (r && r.message) || 'Yedek okunamadı.', 'hx-bad'); return; } yst('');
+    $('hx-yonay').appendChild(html('<div class="hx-onay"><p><b>Bu yedek yüklensin mi?</b> ' + esc(gun(r.at)) + ' tarihli, ' + esc(sayi(r.say)) + '. Şimdiki kayıtların yerine geçer' + (YD && YD.seminer > r.say.seminer ? '; şu anda ' + YD.seminer + ' seminer kaydınız var, yedekte ' + r.say.seminer + ' tane' : '') + '. Yanlış olursa “Son yüklemeyi geri al” ile dönebilirsiniz.</p><div class="row"><button type="button" class="m" id="hx-yevet">Evet, yükle</button><button type="button" id="hx-yhayir">Vazgeç</button></div></div>'));
+    $('hx-yhayir').onclick = function () { $('hx-yonay').textContent = ''; };
+    $('hx-yevet').onclick = async function () {
+      this.disabled = true; yst('Yükleniyor…'); var x = null; try { x = await host.restoreApply(); } catch (e) { x = null; }
+      if (!x || !x.ok) { yst((x && x.message) || 'Yüklenemedi; hiçbir şey değişmedi.', 'hx-bad'); this.disabled = false; return; }
+      try { Object.keys(x.tercih || {}).forEach(function (k) { if (TERCIH.test(k) && typeof x.tercih[k] === 'string' && x.tercih[k].length < 5000) localStorage.setItem(k, x.tercih[k]); }); } catch (e) { /* tercihler elle seçilir */ } location.reload();
+    };
+  }
+  (HX.quick = HX.quick || []).push({ id: 'hx-nav-yed', title: 'Yedekleme', build: yedekBolum, show: yedekGoster, icon: '<path d="M6 3.500h9.500L19.500 7.500v13H4.500v-17Z"/><path d="M8.500 3.500v5h6.500v-5M8 20.500v-6.500h8v6.500"/>' });
+  // Takvimde kısa hatırlatma: kayıt ya da onay var, son bir aydır yedek alınmamış
+  ekle('onHome', function (card) {
+    call('yedekDurum').then(function (d) { var n = $('dbn'); if (!d.oner || !n || !card.contains(n) || $('hx-yhat')) return; n.parentNode.insertBefore(html('<p class="mu" id="hx-yhat">' + (d.son ? 'Son yedek ' + esc(gun(d.son.at)) + ' tarihinde alındı.' : 'Kayıtlarınızın henüz yedeği yok.') + ' <button type="button" id="hx-yhb">Yedek al</button></p>'), n.nextSibling); $('hx-yhb').onclick = function () { HX.openSettings('hx-nav-yed'); }; }).catch(function () { /* hatırlatma gösterilmez */ });
+  });
 
   ekle('onApprove', function (ctx) { hazir(ctx); hatirlat(ctx); });
 })();

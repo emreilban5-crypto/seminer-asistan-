@@ -42,7 +42,7 @@ async function startWorld(opts) {
   const fetchImpl = (u, o) => /^https:\/\/(commons|upload)\.wikimedia\.org\//.test(String(u)) ? arsiv(String(u), o) : String(u).startsWith('https://tr.wikipedia.org/') ? (w.wiki ? w.wiki(String(u), o) : Promise.resolve(new Response('{"batchcomplete":true}'))) : (w.yt && String(u).startsWith('https://www.googleapis.com/')) ? w.yt(String(u), o) : String(u).startsWith('https://huggingface.co/') ? hf(u, o) : fetch(String(u).replace('https://www.youtube.com', mock.url), o);
   const core = createCore({ dataDir, seedDir: path.join(ROOT, 'seed'), fetchImpl, secretCrypto: crypt, retryDelays: [5, 5], version: 'test' });
   core.applySeed();
-  core.settings.patch({ baseUrl: { openai: mock.url, gemini: mock.url } });
+  core.settings.patch({ baseUrl: { openai: mock.url, gemini: mock.url }, soruAI: opts.soruAI !== false });  // yapay zekâya soru varsayılan kapalıdır; eski senaryolar açık hâlini sınar
   w.core = core;
 
   mock.on('openai.responses', async (req, res, entry) => {

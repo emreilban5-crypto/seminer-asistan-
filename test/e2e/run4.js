@@ -105,7 +105,7 @@ module.exports = async function (T) {
     ok('J onaylanan konu yeniden açılışta “Seminere başla”', /Seminere başla/.test(await txt(p, '[data-row="soy"] button')), await txt(p, '[data-row="soy"] button'));
     // yeniden açılıştan sonra yapay zekâ çağrısı yeni sahte sağlayıcıya gider
     const n0 = w.log.length;
-    await p.click('[data-row="soy"] button'); await p.waitForSelector('#go'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 10000 });
+    await p.click('[data-row="soy"] button'); await p.waitForSelector('#go'); await p.click('#go'); await p.waitForSelector('#st', { timeout: 10000 });
     await T.toEnd(p); await p.click('#qb'); await p.fill('#qi', 'Deneme sorusu'); await p.click('#qs'); await waitTxt(p, '#qa2', 'Bu olay', 15000);
     ok('J yeniden açılıştan sonra soru-cevap çalışıyor (yeni sağlayıcı bağlantısı, kayıtlı anahtarla)', w.log.length === n0 + 2 && w.log.slice(n0).every((c) => c.auth === 'Bearer ' + KEY), w.log.slice(n0).map((c) => c.auth));
     await p.click('#rs'); await p.waitForSelector('.wkc');
@@ -156,7 +156,7 @@ module.exports = async function (T) {
 
     // K5 internet yok: yapay zekâ adresine ulaşılamaz
     w.ai.fail = null; w.core.settings.patch({ baseUrl: { openai: 'http://127.0.0.1:9', gemini: w.mock.url } });
-    before = state(); await openSoy(); await regen(/İnternet bağlantısı kurulamadı/);
+    before = state(); await openSoy(); await regen(/Yapay zekâ sunucusuna ulaşılamadı/);
     ok('K5 internet yokken anlaşılır mesaj ve kuyruk durdu', !(await p.$('#jst')) && JSON.stringify(state()) === JSON.stringify(before), await txt(p, '#je'));
     w.core.settings.patch({ baseUrl: { openai: w.mock.url, gemini: w.mock.url } });
 

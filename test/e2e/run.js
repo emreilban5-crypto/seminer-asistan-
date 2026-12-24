@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 const { startWorld, HOST_INIT, sleep } = require('./world');
 const fake = require('./fakeai');
 
-const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S,U,V,W,X').split(',');
+const ONLY = (process.argv[2] || 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,R,S,T,U,V,W,X,Y').split(',');
 const PDF = process.env.SEMINER_TEST_PDF || path.join(__dirname, '..', 'fixtures', 'takvim.pdf');
 const KEY = 'sk-test-ABCDEFGH12345';
 const results = [];
@@ -119,10 +119,11 @@ function makeWav(file, toneSec, silenceSec) {
   } catch (e) { ok('BEKLENMEYEN HATA (A-C): ' + e.message.split('\n')[0], false, e.stack.split('\n').slice(0, 3)); }
 
   // Sonraki bölümler ayrı dosyada
-  // “Soru sor” yalnızca kapanış slaytında vardır: sona kadar atla
-  const toEnd = async (pg) => { for (let g = 0; g < 400 && !(await pg.$('#qb')); g++) { if (await pg.$('#sk')) await pg.click('#sk', { timeout: 1000 }).catch(() => {}); await sleep(15); } await pg.waitForSelector('#qb', { timeout: 5000 }); };
-  const T = { toEnd, w, ctx, browser, p, S, readyExpected, rows, ok, skip, open, newCtx, txt, tag, waitTag, waitTxt, readJson, ONLY, KEY, errs, fake, flags, silentWav, speechWav, startWorld, PDF, sleep, chromium, results };
-  for (const f of ['run2', 'run3', 'run4', 'run5', 'run6', 'run7', 'run8', 'run9', 'run10']) {
+  // “Soru sor” yalnızca kapanış slaytında vardır: sona kadar ilerle
+  const ileri = (pg) => pg.evaluate(() => window.__hx.ctl.next());  // “Atla” düğmesi yok; kumandanın ve sağ okun yaptığı iş
+  const toEnd = async (pg) => { for (let g = 0; g < 400 && !(await pg.$('#qb')); g++) { if (await pg.$('#st')) await ileri(pg).catch(() => {}); await sleep(15); } await pg.waitForSelector('#qb', { timeout: 5000 }); };
+  const T = { ileri, toEnd, w, ctx, browser, p, S, readyExpected, rows, ok, skip, open, newCtx, txt, tag, waitTag, waitTxt, readJson, ONLY, KEY, errs, fake, flags, silentWav, speechWav, startWorld, PDF, sleep, chromium, results };
+  for (const f of ['run2', 'run4', 'run5', 'run6', 'run7', 'run8', 'run9', 'run10']) {
     if (!fs.existsSync(path.join(__dirname, f + '.js'))) continue;
     try { await require('./' + f)(T); } catch (e) { ok('BEKLENMEYEN HATA (' + f + '): ' + e.message.split('\n')[0], false, e.stack.split('\n').slice(0, 4)); }
   }

@@ -30,7 +30,7 @@ function createDonem({ store, images, fotolar }) {
     if (tid !== YERLI) {  // programla gelen dönemin içeriği silinmez; kapalı kalır
       const on = tid + '~';
       for (const id of store.ids('gorsel')) if (id.startsWith(on)) { try { images.drop(id); } catch (e) { /* sonra temizlenir */ } }
-      for (const c of ['packages', 'status', 'texts']) for (const id of store.ids(c)) if (id.startsWith(on)) store.del(c + '/' + id);
+      for (const c of ['packages', 'status', 'texts', 'sorular']) for (const id of store.ids(c)) if (id.startsWith(on)) store.del(c + '/' + id);
       store.del('terms/' + tid); const k = { ...kapali() }; delete k[tid]; yaz(k);
     }
     return ozet();

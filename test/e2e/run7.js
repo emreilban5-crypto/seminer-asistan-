@@ -9,7 +9,7 @@ module.exports = async function (T) {
   if (!ONLY.includes('O')) return;
   const GKEY = 'AIza-test-PREPKEY-13579';
   const TOPIC = 'soy';
-  const w = await startWorld();
+  const w = await startWorld(); w.core.settings.patch({ mikrofon: true });
   const pk = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'seed', 'packages', TOPIC + '.json'), 'utf8'));
   const sesDir = path.join(w.dataDir, 'ses');
   const files = () => (fs.existsSync(sesDir) && fs.statSync(sesDir).isDirectory() ? fs.readdirSync(sesDir).filter((f) => /\.wav$/.test(f)) : []);
@@ -59,7 +59,7 @@ module.exports = async function (T) {
     await sec('O1', async () => {
       ok('O1 üst menü: Takvim, Kayıtlar ve raporlar, Dönemler, Ayarlar; sağlayıcı bilgisi yazmıyor', (await p.$$eval('#hx-bar .hx-top button', (l) => l.map((x) => x.textContent).join('|'))) === 'Takvim|Kayıtlar ve raporlar|Dönemler|Ayarlar' && !/yapay|gemini|openai|anahtar/i.test(await p.evaluate(() => document.querySelector('.hx-top').innerText)));
       await p.click('#hx-open'); await p.waitForSelector('#hx-dlg[open]');
-      ok('O1 Ayarlar yedi bölümlü menüyle açılır, tek seferde tek bölüm görünür', (await p.$$eval('#hx-nav button', (l) => l.map((x) => x.textContent))).join('|') === 'Yapay zekâ|Ses|Video|Salon modu|Renkler ve logo|Sistem kontrolü|Gizlilik ve sürüm' && await p.evaluate(() => [...document.querySelectorAll('.hx-pane')].filter((x) => !x.hidden).length === 1));
+      ok('O1 Ayarlar sekiz bölümlü menüyle açılır, tek seferde tek bölüm görünür', (await p.$$eval('#hx-nav button', (l) => l.map((x) => x.textContent))).join('|') === 'Yapay zekâ|Ses|Video|Salon modu|Renkler ve logo|Sistem kontrolü|Yedekleme|Gizlilik ve sürüm' && await p.evaluate(() => [...document.querySelectorAll('.hx-pane')].filter((x) => !x.hidden).length === 1));
       await p.focus('#hx-nav-ai'); await p.keyboard.press('ArrowDown'); ok('O1 bölümler ok tuşlarıyla gezilir', await p.evaluate(() => document.activeElement.id === 'hx-nav-ses' && !document.getElementById('hx-p-ses').hidden && document.getElementById('hx-p-ai').hidden));
       await p.click('#hx-close');
       ok('O1 pencere kendiliğinden açılmıyor', await p.evaluate(() => !document.querySelector('#hx-sys[open]')));
@@ -346,12 +346,12 @@ module.exports = async function (T) {
       const spoken = () => p.evaluate(() => window.__spoken || []);
       await p.evaluate(() => { window.__spoken = []; });
       const s0 = await stats();
-      await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 15000 });
+      await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#st', { timeout: 15000 });
       const quizzes = pk.slides.filter((s) => s.k === 'quiz'), kinds = ['timeout', 'wrong', 'correct', 'wrong'], head = { timeout: 'Süre doldu.', wrong: 'Yanlış cevap.', correct: 'Doğru!' }, seen = [];
       ok('O7 seminer paketinde 4 quiz var', quizzes.length === 4, quizzes.length);
       for (let qi = 0; qi < quizzes.length; qi++) {
         const q = quizzes[qi];
-        for (let g = 0; g < 40 && !(await p.$('.opt')); g++) { if (await p.$('#sk')) await p.click('#sk'); await sleep(40); }
+        for (let g = 0; g < 40 && !(await p.$('.opt')); g++) { if (await p.$('#st')) await T.ileri(p); await sleep(40); }
         await p.waitForFunction((o) => { const a = [...document.querySelectorAll('.opt')].map((b) => b.textContent); return a.length === o.length && a.every((t, i) => t === o[i]); }, q.o, { timeout: 60000 });
         await p.waitForFunction(() => /^\d+$/.test((document.getElementById('tt') || {}).textContent || ''), null, { timeout: 60000 });
         if (kinds[qi] === 'wrong') await p.evaluate((j) => document.querySelector('.opt[data-j="' + j + '"]').click(), (q.a + 1) % q.o.length);
@@ -375,7 +375,7 @@ module.exports = async function (T) {
       await p.evaluate(() => { window.__spoken = []; });
       w.ttsReqs.length = 0;
       const s2 = await stats();
-      await p.click('#go'); await p.waitForSelector('#sk', { timeout: 15000 });
+      await p.click('#go'); await p.waitForSelector('#st', { timeout: 15000 });
       await p.waitForFunction((n) => window.__hx.ttsStats.played >= n + 4, s2.played, { timeout: 30000 });
       ok('O7 Google anahtarı silinmiş ve sunucu kapalıyken de seminer bulut sesiyle başlar: istek yok, uyarı yok, cihaz sesi yok', w.ttsReqs.length === 0 && await p.evaluate(() => document.getElementById('hx-banner').hidden) && (await spoken()).length === 0, [w.ttsReqs.length, await spoken()]);
       await p.click('#st'); await p.waitForSelector('.wkc');
@@ -416,10 +416,10 @@ module.exports = async function (T) {
       const stats = () => p.evaluate(() => Object.assign({}, window.__hx.ttsStats));
       await p.evaluate(() => { window.__spoken = []; });
       const s0 = await stats(), qn = +/(\d+) bilgi sorusu/.exec(await txt(p, '#app'))[1];
-      await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#sk', { timeout: 15000 });
+      await p.check('#ok'); await p.click('#go'); await p.waitForSelector('#st', { timeout: 15000 });
       let prev = '';
       for (let qi = 0; qi < qn; qi++) {
-        for (let g = 0; g < 80 && !(await p.$('.opt')); g++) { if (await p.$('#sk')) await p.click('#sk'); await sleep(40); }
+        for (let g = 0; g < 80 && !(await p.$('.opt')); g++) { if (await p.$('#st')) await T.ileri(p); await sleep(40); }
         await p.waitForFunction((pv) => { const a = [...document.querySelectorAll('.opt')].map((b) => b.textContent).join('|'); return !!a && a !== pv; }, prev, { timeout: 60000 });
         prev = await p.evaluate(() => [...document.querySelectorAll('.opt')].map((b) => b.textContent).join('|'));
         await p.waitForFunction(() => /^\d+$/.test((document.getElementById('tt') || {}).textContent || ''), null, { timeout: 60000 });

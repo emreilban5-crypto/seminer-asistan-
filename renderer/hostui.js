@@ -31,12 +31,12 @@
   function hideBanner() { banner.hidden = true; }
   function provName(p) { return NAMES[p] || p; }
 
-  async function load() { S = await call('settingsGet'); return S; }
+  async function load() { S = await call('settingsGet'); HX.mik = S.settings.mikrofon === true; HX.soruAI = S.settings.soruAI === true; return S; }
   function paintTop() {
     if (!S) return;
     var p = S.settings.provider, has = S.hasKey[p];
     bar.dataset.ai = provName(p) + (has ? ' · anahtar kayıtlı' : ' · anahtar yok');  // ekranda gösterilmez
-    if (!has) showBanner('Yapay zekâ henüz ayarlanmadı. Paket hazırlama, video arama ve sesli soru için API anahtarı gerekir.');
+    if (!has) showBanner('Yapay zekâ henüz ayarlanmadı. Yeni konu hazırlama ve video arama için API anahtarı gerekir. Hazır konular ve hazır sorular anahtarsız çalışır.');
     else hideBanner();
   }
   async function refresh() { try { await load(); paintTop(); } catch (e) { showBanner('Ayarlar okunamadı: ' + (e && e.message || '')); } }
@@ -101,7 +101,9 @@
       '<p id="hx-vstate" class="mu" role="status"></p>' +
       '<details id="hx-vadv"><summary>Gelişmiş: konuşma modeli</summary><div class="hx-grid"><label>Konuşma modeli adı<input type="text" id="hx-m-tts" spellcheck="false"></label></div>' +
       '<div class="hx-row"><button type="button" id="hx-vmsave">Kaydet</button><button type="button" id="hx-vmreset">Varsayılana dön</button></div></details></div><p id="hx-ltres" class="mu" role="status"></p></section><section id="hx-extra"></section></div>' +
-      '<div class="hx-pane" id="hx-p-hak"><section><h3>Gizlilik</h3><p class="mu">Kayıtlar (paketler, onaylar, dönemler) yalnızca bu bilgisayarda tutulur. Konu metinleri, soruların ve sesli soruların kaydı seçtiğiniz yapay zekâ sağlayıcısına gönderilir. API anahtarı bu bilgisayarda şifreli saklanır ve ekrana geri getirilmez.</p></section>' +
+      '<div class="hx-pane" id="hx-p-hak"><section><h3>Gizlilik</h3><p class="mu">Seminer kayıtları, raporlar ve fotoğraflar yalnızca bu bilgisayarda tutulur. Gençlerin soruları, onayladığınız hazır listeden bu bilgisayarda cevaplanır; hiçbir yere gönderilmez. Yeni bir konu hazırlarken konunun metni seçtiğiniz yapay zekâ sağlayıcısına gönderilir; orada bir süre saklanır, geri alınamaz. API anahtarı bu bilgisayarda şifreli saklanır ve ekrana geri getirilmez.</p>' +
+      '</section><section><h3>Listede olmayan sorular</h3><label class="hx-radio"><input type="checkbox" id="hx-sai1"> Hazır listede olmayan soru yapay zekâya sorulabilsin</label><p class="mu"><b>Kapalıyken</b> salonda yazılan hiçbir soru dışarı çıkmaz; listede olmayan soru not alınır. <b>Açarsanız</b> yazılan soru yapay zekâ sağlayıcısına gönderilir, orada bir süre saklanır ve geri alınamaz; ad, okul, telefon gibi bilgiler yazmayın. Google’ın şartları, Gemini’nin 18 yaşından küçüklere yönelik uygulamalarda kullanılmasına izin vermez; salonda 18 yaşından küçükler varsa açmayın.</p><p id="hx-saist" class="mu" role="status"></p></section>' +
+      '<section id="hx-mikb"><h3>Mikrofonla soru</h3><label class="hx-radio"><input type="checkbox" id="hx-mik"> Sorular mikrofonla da sorulabilsin</label><p class="mu"><b>Kapalıyken</b> ses kaydı alınmaz, hiçbir yere gönderilmez; sorular yazılır. <b>Açarsanız</b> soranın ses kaydı yazıya çevrilmek için yapay zekâ sağlayıcısına gider, orada bir süre saklanır ve geri alınamaz. Ücretsiz anahtarda sağlayıcı bu kaydı kendi ürünlerini geliştirmek için de kullanabilir.</p><p id="hx-mikst" class="mu" role="status"></p></section>' +
       '<section><h3>Sürüm ve kayıt klasörü</h3><p class="mu hx-info" id="hx-info"></p></section></div></div></div>' +
       '<div class="hx-row hx-foot"><button value="close" class="m" id="hx-close">Kapat</button></div>';
     dlg.appendChild(f); document.body.appendChild(dlg);
@@ -109,6 +111,17 @@
     f.querySelectorAll('input[name=hx-prov]').forEach(function (r) {
       r.onchange = async function () { if (!r.checked) return; try { S = await call('settingsSet', [{ provider: r.value }]); } catch (e) { $('hx-testres').textContent = e.message; } paintAll(); window.dispatchEvent(new Event('hx-settings-changed')); };
     });
+    $('hx-sai1').onchange = async function () {
+      var c = this, o = $('hx-saist'); HX.soruAI = false;  // kaydedilene kadar kapalı sayılır
+      try { S = await call('settingsSet', [{ soruAI: c.checked }]); HX.soruAI = S.settings.soruAI === true; o.className = 'hx-ok'; o.textContent = HX.soruAI ? 'Açıldı. Listede olmayan soru, soru ekranından yazılarak sorulabilir.' : 'Kapatıldı. Yazılan sorular hiçbir yere gönderilmez.'; }
+      catch (e) { c.checked = false; o.className = 'hx-bad'; o.textContent = e.message || 'Kaydedilemedi.'; }
+      $('hx-mikb').hidden = !HX.soruAI;
+    };
+    $('hx-mik').onchange = async function () {
+      var c = this, o = $('hx-mikst'); HX.mik = false;  // kaydedilene kadar kapalı sayılır
+      try { S = await call('settingsSet', [{ mikrofon: c.checked }]); HX.mik = S.settings.mikrofon === true; o.className = 'hx-ok'; o.textContent = HX.mik ? 'Açıldı. Yazarak sorma ekranında Mikrofon düğmesi görünür.' : 'Kapatıldı. Ses kaydı alınmaz, gönderilmez.'; }
+      catch (e) { c.checked = false; o.className = 'hx-bad'; o.textContent = e.message || 'Kaydedilemedi.'; }
+    };
     $('hx-keysave').onclick = saveKey; $('hx-keyclear').onclick = clearKey;
     $('hx-key').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); saveKey(); } };
     $('hx-keylink').onclick = function (e) { e.preventDefault(); var u = S && S.providers[S.settings.provider].keyUrl; if (u && window.host.openExternal) window.host.openExternal(u); };
@@ -173,7 +186,7 @@
     if (!S) return;
     dlg.querySelectorAll('input[name=hx-prov]').forEach(function (r) { r.checked = r.value === S.settings.provider; });
     paintKey(); paintModels(); paintVoice(); paintLocal(); paintYt(); paintTop();
-    $('hx-testres').textContent = ''; $('hx-mres').textContent = '';
+    $('hx-testres').textContent = ''; $('hx-mres').textContent = ''; $('hx-mik').checked = HX.mik === true; $('hx-mikst').textContent = ''; $('hx-sai1').checked = HX.soruAI === true; $('hx-saist').textContent = ''; $('hx-mikb').hidden = !HX.soruAI;
   }
   var testing = false;
   function vsay(cls, text) { var o = $(S && S.settings.voice.engine === 'local' ? 'hx-ltres' : 'hx-vstate'); o.className = cls; o.textContent = text; }

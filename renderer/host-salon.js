@@ -251,7 +251,7 @@
   // ---------- takım yarışması ----------
   // Puan yalnızca doğru cevabı belli olan sorulardan gelir; görevliden bilgi ya da değerlendirme beklenmez (tartışma puansızdır).
   // Akış: kurallar → sorular (30 sn, “Kartları kaldırın!”, görevli işaretler, “Cevabı aç”)
-  //       → birincilik eşitse doğru/yanlış ek soru (5 puan) → sonuç. Görevli basmadan hiçbir adım atlanmaz.
+  //       → birincilik eşitse doğru/yanlış ek soru (5 puan) → sonuç. Sayfalar kendiliğinden ilerler; görevli yalnızca kartları işaretler.
   var ABC = 'ABCDEF';
   var SAY = {
     cards: 'Süre doldu, kartları kaldırın!',
@@ -295,10 +295,15 @@
     el.onclick = function (e) { var b = e.target.closest('button'), r = e.target.closest('.hx-tk'); if (!b || !r) return; o.set(+r.dataset.t, +b.dataset.j); paint(); };
     paint(); return { el: el, paint: paint };
   }
-  // Görevlinin sıradaki adımı: büyük yazı + düğme. Sunum kumandasının “ileri” tuşu da aynı işi yapar.
+  // Sıradaki adım: büyük yazı + düğme. oto(sn): düğmeye basılmazsa sn saniye sonra kendiliğinden geçilir, “Bekle” durdurur.
+  // Sunum kumandasının “ileri” tuşu da aynı işi yapar.
   function askBar(card, before) {
-    var el = html('<div class="hx-ask" hidden><b role="status"></b><button type="button" class="m" id="hx-ac"></button></div>').firstChild; card.insertBefore(el, before || null);
-    return function (msg, btn, fn) { el.hidden = false; el.querySelector('b').textContent = msg; var b = el.querySelector('button'); b.textContent = btn; b.onclick = fn; HX.ctl.onNext(fn); };
+    var el = html('<div class="hx-ask" hidden><b role="status"></b><button type="button" class="m" id="hx-ac"></button><button type="button" id="hx-bk" hidden>Bekle</button></div>').firstChild, ad = '', git = null; card.insertBefore(el, before || null);
+    var m = el.querySelector('b'), b = el.querySelector('#hx-ac'), bk = el.querySelector('#hx-bk');
+    var ask = function (msg, btn, fn) { el.hidden = false; m.textContent = msg; ad = btn; git = fn; b.textContent = btn; b.onclick = fn; bk.hidden = true; HX.ctl.onNext(fn); };
+    ask.oto = function (sn) { if (!git) return; bk.hidden = false; HX.ctl.count(sn, function (n) { b.textContent = ad + ' (' + n + ')'; }, git); };
+    bk.onclick = function () { HX.ctl.quiet(); bk.hidden = true; b.textContent = ad; HX.ctl.onNext(git); };
+    return ask;
   }
   function noPause() { var b = $('ps'); if (b) b.remove(); }
   function redo() { RUN.res = false; RUN.tb = 0; RUN.eks = []; }  // geri dönülüp bir soru yeniden sorulursa eşitlik ve sonuç da yeniden hesaplanır
@@ -309,13 +314,14 @@
     var C = HX.ctl, s = q.slide, A = RUN.ans[q.i] = { a: s.a, t: {}, open: false }, tt = $('tt'), O = q.card.querySelectorAll('.opt'), last = !has(RUN.slides.slice(q.i + 1), 'quiz');
     O.forEach(function (b, j) { b.classList.add('hx-optn'); b.insertBefore(html('<i class="hx-l">' + ABC[j] + '</i>'), b.firstChild); });
     var box = teamBox({ label: 'Takımların cevapları', list: teams().map(function (_, t) { return t; }), opts: s.o.map(function (_, j) { return { v: j, l: ABC[j] }; }), st: A.t,
-      hide: function () { return !A.open; }, add: function (t) { return A.open && A.t[t] === A.a ? 10 : 0; }, set: function (t, v) { A.t[t] = v; } });
-    q.card.insertBefore(box.el, tt); var ask = askBar(q.card, box.el);
+      hide: function () { return !A.open; }, add: function (t) { return A.open && A.t[t] === A.a ? 10 : 0; }, set: function (t, v) { A.t[t] = v; tamam(); } });
+    q.card.insertBefore(box.el, tt); var ask = askBar(q.card, box.el), kart = false;
+    var tamam = function () { if (kart && !A.open && Object.keys(A.t).length === P.n) ask.oto(5); };  // bütün kartlar işaretlenince cevap kendiliğinden açılır; değişiklik süreyi yeniden başlatır
     function start() { C.count(30, function (n) { tt.textContent = n; }, cards); C.onNext(cards); }
-    function cards() { noPause(); C.say(SAY.cards); tt.textContent = ''; ask('Kartları kaldırın!', 'Cevabı aç', open); }
+    function cards() { noPause(); C.say(SAY.cards); tt.textContent = ''; kart = true; ask('Kartları kaldırın!', 'Cevabı aç', open); tamam(); }
     function open() {
       A.open = true; O.forEach(function (x, j) { x.disabled = true; if (j === s.a) x.classList.add('good'); }); box.paint();
-      var tx = s.e || 'Doğru cevap: ' + s.o[s.a] + '.'; $('ex').textContent = tx; C.say(tx);
+      var tx = s.e || 'Doğru cevap: ' + s.o[s.a] + '.'; $('ex').textContent = tx; C.say(tx, function () { ask.oto(4); });
       ask('', last ? 'Devam' : 'Sonraki soru', function () { C.go(q.i + 1); });
     }
     C.onNext(function () { C.quiet(); start(); });  // okuma beklenmeden süre başlatılabilir
@@ -328,19 +334,19 @@
   function introScreen(i) {
     return { html: '<p class="tag">Takım yarışması</p><h1 id="hx-intro">Sözcünüzü seçin, kartlarınızı hazırlayın</h1><div class="hx-chips">' + teams().map(function (ad, t) { return '<span style="--t:' + COL[t] + '">' + esc(ad) + '</span>'; }).join('') + '</div><ul>' +
       '<li>Her soruda 30 saniye aranızda konuşun.</li><li>“Kartları kaldırın!” denince sözcü tek kart kaldırsın.</li><li>Doğru cevap 10 puan, yanlış cevabın cezası yok.</li><li>Birincilik eşit kalırsa ek soru sorulur.</li></ul>',
-      init: function (card) { HX.ctl.say(introSay()); askBar(card)('', 'Hazırız, başlayalım', function () { HX.ctl.go(i); }); } };
+      init: function (card) { var ask = askBar(card); HX.ctl.say(introSay(), function () { ask.oto(15); }); ask('', 'Hazırız, başlayalım', function () { HX.ctl.go(i); }); } };
   }
   function tieScreen(i, x, w) {
     var A = { a: x.d ? 0 : 1, t: {}, open: false }; RUN.eks.push(A);
     return { html: '<p class="tag">Eşitlik bozma sorusu</p><h1 id="hx-tie">' + esc(x.c) + '</h1><p class="hx-dy">Doğruysa A, yanlışsa B kartını kaldırın. Bilen takım 5 puan alır.</p><p class="time" id="tt" aria-live="off"></p><p class="mu" id="ex"></p>',
       init: function (card) {
         var C = HX.ctl, tt = $('tt'); A.t = {}; A.open = false;
-        var box = teamBox({ label: 'Eşit kalan takımların cevapları', list: w.map(function (z) { return z.t; }), opts: [{ v: 0, l: 'A Doğru' }, { v: 1, l: 'B Yanlış' }], st: A.t, hide: function () { return !A.open; }, add: function (t) { return A.open && A.t[t] === A.a ? 5 : 0; }, set: function (t, v) { A.t[t] = v; } });
-        card.insertBefore(box.el, $('ex')); var ask = askBar(card, box.el);
+        var box = teamBox({ label: 'Eşit kalan takımların cevapları', list: w.map(function (z) { return z.t; }), opts: [{ v: 0, l: 'A Doğru' }, { v: 1, l: 'B Yanlış' }], st: A.t, hide: function () { return !A.open; }, add: function (t) { return A.open && A.t[t] === A.a ? 5 : 0; }, set: function (t, v) { A.t[t] = v; tamam(); } });
+        card.insertBefore(box.el, $('ex')); var ask = askBar(card, box.el), kart = false, tamam = function () { if (kart && !A.open && Object.keys(A.t).length === w.length) ask.oto(5); };
         function read() { C.say(x.c, start); C.onNext(function () { C.quiet(); start(); }); }
         function start() { C.count(15, function (n) { tt.textContent = n; }, cards); C.onNext(cards); }
-        function cards() { C.say(SAY.cards); tt.textContent = ''; ask('Kartları kaldırın!', 'Cevabı aç', open); }
-        function open() { A.open = true; box.paint(); $('ex').textContent = x.e; C.say(x.e); ask('', 'Devam', function () { C.go(i); }); }
+        function cards() { C.say(SAY.cards); tt.textContent = ''; kart = true; ask('Kartları kaldırın!', 'Cevabı aç', open); tamam(); }
+        function open() { A.open = true; box.paint(); $('ex').textContent = x.e; C.say(x.e, function () { ask.oto(4); }); ask('', 'Devam', function () { C.go(i); }); }
         C.say(SAY.tie, read); C.onNext(read);
       } };
   }
@@ -349,7 +355,7 @@
     var h1 = max === 0 ? 'Yarışma bitti' : w.length > 1 ? 'Berabere: ' + w.map(function (x) { return x.ad; }).join(', ') : 'Kazanan: ' + w[0].ad;
     return { html: '<p class="tag">Yarışma sonucu</p><h1 id="hx-res">' + esc(h1) + '</h1><ol class="hx-son">' + L.map(function (x) {
       return '<li style="--t:' + COL[x.t] + ';--w:' + Math.round(x.p / top * 100) + '%"' + (max && x.p === max ? ' class="hx-win"' : '') + '><b>' + esc(x.ad) + '</b><i></i><span>' + x.p + ' puan</span></li>'; }).join('') + '</ol>',
-      init: function (card) { HX.ctl.say(SAY.res); askBar(card)('', 'Kapanışa geç', function () { HX.ctl.go(i); }); } };
+      init: function (card) { var ask = askBar(card); HX.ctl.say(SAY.res, function () { ask.oto(8); }); ask('', 'Kapanışa geç', function () { HX.ctl.go(i); }); } };
   }
   // Slayt i gösterilmeden önce araya girecek yarışma ekranı (yoksa null).
   // Raporda yalnızca gerçekten yapılanlar yazılsın diye video, tartışma ve sorularda geçen süre (saniye) tutulur.
@@ -376,7 +382,7 @@
     slNote();
     var names = function () {
       var a = $('hx-ta'); a.textContent = ''; if (!P.n) return;
-      a.appendChild(html('<p class="mu">Kuralları uygulama anlatır. Her soruda takımlar 30 saniye konuşur, “Kartları kaldırın!” denince sözcüler kartını kaldırır; bilgisayar başındaki görevli harfleri işaretleyip “Cevabı aç”a basar. Doğru cevap 10, eşitlik bozma sorusu 5 puandır. Tartışma puansızdır; görevlinin konuyu bilmesi gerekmez.</p><div class="hx-tad"></div>'));
+      a.appendChild(html('<p class="mu">Kuralları uygulama anlatır. Her soruda takımlar 30 saniye konuşur, “Kartları kaldırın!” denince sözcüler kartını kaldırır; bilgisayar başındaki görevli harfleri işaretler. Bütün takımlar işaretlenince cevap kendiliğinden açılır, sayfalar kendiliğinden ilerler. Doğru cevap 10, eşitlik bozma sorusu 5 puandır. Tartışma puansızdır; görevlinin konuyu bilmesi gerekmez.</p><div class="hx-tad"></div>'));
       for (var t = 0; t < P.n; t++) (function (t) {
         var l = html('<label class="hx-tn1"><i></i><input type="text" maxlength="30"></label>').firstChild, i = l.querySelector('input');
         l.style.setProperty('--t', COL[t]); i.id = 'hx-ta' + t; i.value = P.ad[t]; i.setAttribute('aria-label', (t + 1) + '. takımın adı');
@@ -519,9 +525,10 @@
     var d = paper('hx-kayit', 'Kayıtlar ve raporlar', govde(), 'Seminer kayitlari'), sh = d.querySelector('.hx-sheet'); sh.classList.add('hx-uzun');
     if (L.length) {
       var sel = function (id, ad, hep, l, t, v) { return '<label>' + ad + ' <select id="' + id + '"><option value="">' + hep + '</option>' + l.map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(t(x)) + '</option>'; }).join('') + '</select></label>'; };
-      d.querySelector('.hx-kbar').insertBefore(html('<div class="hx-rs">' + (dn.length > 1 ? sel('hx-kd', 'Dönem', 'Hepsi', dn, HX.donemAdi, F.donem) : '') + sel('hx-ka', 'Ay', 'Hepsi', ay, ayAd, F.ay) + '<button type="button" id="hx-kt"></button></div>'), d.querySelector('.hx-kst'));
+      d.querySelector('.hx-kbar').insertBefore(html('<div class="hx-rs">' + (dn.length > 1 ? sel('hx-kd', 'Dönem', 'Hepsi', dn, HX.donemAdi, F.donem) : '') + sel('hx-ka', 'Ay', 'Hepsi', ay, ayAd, F.ay) + '<button type="button" id="hx-kt"></button><button type="button" id="hx-kz">Başkan özeti</button></div>'), d.querySelector('.hx-kst'));
       var top = function () { $('hx-kt').textContent = sec().length > 1 ? sec().length + ' raporu tek PDF yap' : 'Raporu aç'; $('hx-kt').disabled = !sec().length; }; top();
       var ch = function () { if ($('hx-kd')) F.donem = $('hx-kd').value; F.ay = $('hx-ka').value; sh.innerHTML = govde(); top(); }; $('hx-ka').onchange = ch; if ($('hx-kd')) $('hx-kd').onchange = ch;
+      $('hx-kz').onclick = async function () { try { await HX.rapor.ozet(F); } catch (e) { d.querySelector('.hx-kst').textContent = (e && e.message) || 'Özet açılamadı.'; } };
       $('hx-kt').onclick = async function () { var l = sec().slice().reverse(); try { if (l.length === 1) await rapor(l[0]._, yenile); else await HX.rapor.toplu(l.map(function (r) { return r._; }), [F.donem ? HX.donemAdi(F.donem) : '', F.ay ? ayAd(F.ay) : ''].filter(Boolean).join(' ')); } catch (e) { d.querySelector('.hx-kst').textContent = (e && e.message) || 'Raporlar açılamadı.'; } };
     }
     var yenile = function () { if (d.open) { d.close(); openLog(F); } };
@@ -532,9 +539,9 @@
       try { await call('kayitSil', [b.closest('tr').dataset.id]); await loadDone(); yenile(); } catch (x) { d.querySelector('.hx-kst').textContent = (x && x.message) || 'Silinemedi.'; }
     });
   }
-  HX.kayitlar = openLog;
+  HX.kayitlar = openLog; HX.kayitSatir = rows;
   window.addEventListener('hx-db', function (e) { if (e.detail === 'kayitlar') loadDone(); });
   loadDone();
 
-  HX.kagit = { paper: paper, shrink: shrink, url: url, esc: esc, html: html };  // faaliyet raporu (host-rapor.js) kullanır
+  HX.kagit = { paper: paper, head: head, shrink: shrink, url: url, esc: esc, html: html };  // faaliyet raporu (host-rapor.js) kullanır
 })();

@@ -47,7 +47,7 @@ function fakeElectron(over) {
   const mods = {
     app, BrowserWindow,
     ipcMain: { handle(ch, f) { rec.ipc[ch] = f; } },
-    session: { defaultSession: {
+    session: { ...(over.ag ? { fromPartition: (p) => { rec.bolum = p; return { fetch: over.ag }; } } : {}), defaultSession: {
       setPermissionRequestHandler(f) { rec.ses.req = f; }, setPermissionCheckHandler(f) { rec.ses.chk = f; },
       webRequest: { onBeforeSendHeaders(filter, f) { rec.ses.hdrFilter = filter; rec.ses.hdr = f; } },
     } },
@@ -57,7 +57,7 @@ function fakeElectron(over) {
     systemPreferences: { askForMediaAccess: async (t) => { rec.asked = t; return over.mediaGranted !== false; } },
     Menu: { buildFromTemplate: (t) => { rec.tmpl = t; return { t }; }, setApplicationMenu: (m) => rec.menus.push(m) },
     nativeTheme: rec.nt = { themeSource: 'system', shouldUseDarkColors: !!over.osDark },
-    dialog: { showErrorBox: (t, c) => rec.boxes.push([t, c]), showSaveDialog: async (w, o) => { rec.save = o; return over.save || { canceled: true }; } },
+    dialog: { showErrorBox: (t, c) => rec.boxes.push([t, c]), showSaveDialog: async (w, o) => { rec.save = o; return over.save || { canceled: true }; }, showOpenDialog: async (w, o) => { rec.pick = o; return over.pick || { canceled: true, filePaths: [] }; } },
     powerSaveBlocker: { start: (t) => { (rec.psb = rec.psb || []).push('+' + t); return 7; }, stop: (i) => { rec.psb.push('-' + i); } },
   };
   return { mods, rec };
@@ -317,7 +317,20 @@ test('yazdır: kâğıt geçici PDF olarak bilgisayarın görüntüleyicisinde a
   } finally { await h.close(); }
 });
 
-test('preload: sayfaya yalnızca rpc, onDbChange, openExternal, printPdf ve savePdf verilir', () => {
+test('yedek: yeri kullanıcı seçer, sayfa yol gönderemez; seçilmeden yüklenmez, geri alınır; yabancı çerçeve kullanamaz', async () => {
+  const dir = tmp(), over = { paths: { documents: dir } }, { h, rec } = await start(over), ev = trustedEvent(rec, h), I = (n, ...a) => rec.ipc['seminer:' + n](ev, ...a);
+  try {
+    assert.deepEqual(await I('yedek-al', {}), { ok: false, cancelled: true }); assert.match(rec.save.defaultPath, /Seminer Asistani yedek \d{4}-\d\d-\d\d\.zip$/); assert.equal(path.dirname(rec.save.defaultPath), dir);
+    h.core.store.set('kayitlar/kilk11', { at: 1 }); over.save = { canceled: false, filePath: path.join(dir, 'usb yedek') }; const r = await I('yedek-al', { 'sem:term': 'x' }); assert.equal(r.ok, true); assert.equal(r.ad, 'usb yedek.zip'); assert.equal(r.say.seminer, 1); assert.ok(!JSON.stringify(r).includes(dir), 'sayfaya tam yol verilmez');
+    h.core.store.set('kayitlar/kiki22', { at: 2 }); assert.match((await I('yedek-yukle', path.join(dir, 'usb yedek.zip'))).message, /Önce yedek dosyasını seçin/); assert.deepEqual(await I('yedek-sec'), { ok: false, cancelled: true });
+    fs.writeFileSync(path.join(dir, 'kotu.zip'), 'değil'); over.pick = { canceled: false, filePaths: [path.join(dir, 'kotu.zip')] }; assert.match((await I('yedek-sec')).message, /yedeği değil/); assert.equal((await I('yedek-yukle')).ok, false);
+    over.pick.filePaths = [path.join(dir, 'usb yedek.zip')]; const s = await I('yedek-sec'); assert.equal(s.ok, true); assert.equal(s.say.seminer, 1); assert.equal(h.core.store.ids('kayitlar').length, 2, 'seçmek değiştirmez'); assert.equal(rec.pick.defaultPath, dir);
+    assert.deepEqual(await I('yedek-yukle'), { ok: true, tercih: { 'sem:term': 'x' } }); assert.deepEqual(h.core.store.ids('kayitlar'), ['kilk11']); assert.deepEqual(await I('yedek-gerial'), { ok: true }); assert.equal(h.core.store.ids('kayitlar').length, 2);
+    const kotu = { sender: {}, senderFrame: { url: 'https://kotu.example/' } }; for (const n of ['al', 'sec', 'yukle', 'gerial']) assert.equal((await rec.ipc['seminer:yedek-' + n](kotu, {})).ok, false, n);
+  } finally { await h.close(); }
+});
+
+test('preload: sayfaya yalnızca rpc, onDbChange, openExternal, yazdırma ve yedek işlemleri verilir', () => {
   const calls = { invoke: [], on: [], off: [], exposed: null };
   const fake = {
     contextBridge: { exposeInMainWorld: (n, api) => { calls.exposed = [n, api]; } },
@@ -327,7 +340,8 @@ test('preload: sayfaya yalnızca rpc, onDbChange, openExternal, printPdf ve save
   Module._load = function (req, ...rest) { return req === 'electron' ? fake : orig.call(this, req, ...rest); };
   try { delete require.cache[require.resolve('../electron/preload.js')]; require('../electron/preload.js'); } finally { Module._load = orig; }
   const [name, api] = calls.exposed;
-  assert.equal(name, 'host'); assert.deepEqual(Object.keys(api).sort(), ['onDbChange', 'openExternal', 'printPdf', 'rpc', 'savePdf']);
+  assert.equal(name, 'host'); assert.deepEqual(Object.keys(api).sort(), ['backup', 'onDbChange', 'openExternal', 'printPdf', 'restoreApply', 'restorePick', 'restoreUndo', 'rpc', 'savePdf']);
+  api.backup('x'); assert.deepEqual(calls.invoke.pop(), ['seminer:yedek-al', {}]); api.restorePick('C:/x'); assert.deepEqual(calls.invoke.pop(), ['seminer:yedek-sec']); api.restoreApply('C:/x'); assert.deepEqual(calls.invoke.pop(), ['seminer:yedek-yukle']); api.restoreUndo(); assert.deepEqual(calls.invoke.pop(), ['seminer:yedek-gerial']);
   api.printPdf('Özet'); assert.deepEqual(calls.invoke.pop(), ['seminer:yazdir', 'Özet']);
   api.savePdf(5); assert.deepEqual(calls.invoke.pop(), ['seminer:pdf', '5']);
   api.rpc('aiRun', [{ a: 1 }]); api.rpc(123, 'dizi-degil'); api.openExternal('https://example.com/');
@@ -401,4 +415,15 @@ test('kurum logosu masaüstü ve Başlat menüsü kısayoluna, pencereye uygulan
     assert.equal(get(desk).icon, ico);
     await h2.rec.ipc['seminer:rpc'](trustedEvent(h2.rec, h2.h), 'logoClear', []); assert.equal(get(desk).icon, exe); assert.ok(!fs.existsSync(ico));
   } finally { if (h2) await h2.h.close(); else await h.close(); if (old === undefined) delete process.env.PUBLIC; else process.env.PUBLIC = old; }
+});
+
+test('Node bağlantısı kurulamazsa istek ayrı, diske yazmayan ve çerez göndermeyen oturumdan geçer', async () => {
+  const git = []; const { h, rec } = await start({ ag: async (u, o) => { git.push([String(u), o.credentials]); return new Response('{}'); } });
+  try {
+    // kapatılmış bir kapı: Node yolu “bağlantı reddedildi” der, yedek yol yanıtlar
+    const s = net.createServer(); await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); const kapali = 'http://127.0.0.1:' + s.address().port; await new Promise((ok) => s.close(ok));
+    await rec.ipc['seminer:rpc'](trustedEvent(rec, h), 'settingsSet', [{ baseUrl: { openai: kapali, gemini: kapali } }]);
+    const r = await rec.ipc['seminer:rpc'](trustedEvent(rec, h), 'diagRun', ['net', {}]);
+    assert.equal(rec.bolum, 'ag', 'persist: ile başlamaz'); assert.ok(git.length >= 1 && git.every((x) => x[1] === 'omit')); assert.notEqual(r.value.status, 'fail'); assert.match(r.value.detail, /yedek bağlantı yolu/);
+  } finally { await h.close(); }
 });

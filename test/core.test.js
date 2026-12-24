@@ -311,7 +311,7 @@ test('Soru kapısı: sohbet sözleri tanınır, bilgi soruları ayırma isteğin
 
 test('Soru sor: ilgisiz söze cevap istenmez; ayırma aksarsa cevap yine gelir; zor durumdaki kişi geri çevrilmez', async () => {
   const mk = (kapi, cevap) => { const say = { kapi: 0, cevap: 0 }; const c = createCore({ dataDir: tmp(), secretCrypto: { isAvailable: () => true, encrypt: (s) => s, decrypt: (s) => s }, fetchImpl: async () => { throw new Error('ağ yok'); } });
-    c.ai.run = async (p) => { const k = /sözü ayırıyorsun/.test(p.input); say[k ? 'kapi' : 'cevap']++; if (k) assert.equal(p.opts.tier, 'quick'); const v = k ? kapi : cevap; if (v instanceof Error) throw v; return { text: v }; };
+    c.settings.patch({ soruAI: true }); c.ai.run = async (p) => { const k = /sözü ayırıyorsun/.test(p.input); say[k ? 'kapi' : 'cevap']++; if (k) assert.equal(p.opts.tier, 'quick'); const v = k ? kapi : cevap; if (v instanceof Error) throw v; return { text: v }; };
     return { say, ask: async (q) => (await c.rpc('qaAsk', [{ prompt: 'x {{INTERNET}}', question: q, topic: 'Sevr', heads: ['a', 5] }])) }; };
   let m = mk('DISI', 'cevap'); assert.equal((await m.ask('Kek nasıl yapılır?')).value.text, 'KONU_DIŞI'); assert.deepEqual(m.say, { kapi: 1, cevap: 0 });
   m = mk('KONU', 'cevap'); assert.equal((await m.ask('Nasılsın?')).value.text, 'KONU_DIŞI'); assert.deepEqual(m.say, { kapi: 0, cevap: 0 });
@@ -319,6 +319,23 @@ test('Soru sor: ilgisiz söze cevap istenmez; ayırma aksarsa cevap yine gelir; 
   m = mk(Object.assign(new Error('yoğun'), { code: 'provider_error' }), 'cevap'); assert.equal((await m.ask('Sevr nedir?')).value.text, 'cevap');
   m = mk('YARDIM', 'KONU_DIŞI'); assert.match((await m.ask('Çok kötüyüm')).value.text, /112/); m = mk('YARDIM', 'Yanındayız.'); assert.equal((await m.ask('Çok kötüyüm')).value.text, 'Yanındayız.');
   m = mk(Object.assign(new Error('anahtar'), { code: 'no_key' }), 'cevap'); assert.equal((await m.ask('Sevr nedir?')).ok, false);
+});
+
+test('Yapay zekâya soru varsayılan kapalı: soru hiçbir yere gönderilmez, yalnızca açılınca çalışır', async () => {
+  const D = tmp(), giden = []; const mk = () => { const c = createCore({ dataDir: D, secretCrypto: { isAvailable: () => true, encrypt: (s) => s, decrypt: (s) => s }, fetchImpl: async (u) => { giden.push(String(u)); throw new Error('ağ yok'); } }); c.ai.run = async () => { giden.push('yz'); return { text: 'cevap' }; }; return c; };
+  let c = mk(); assert.equal(c.settings.get().soruAI, false); const sor = () => c.rpc('qaAsk', [{ prompt: 'x {{INTERNET}}', question: 'Sevr nedir?', topic: 'Sevr' }]);
+  const r = await sor(); assert.equal(r.ok, false); assert.equal(r.error.code, 'qa_off'); assert.deepEqual(giden, []);
+  assert.throws(() => c.settings.patch({ soruAI: 'evet' }), /Geçersiz soru ayarı/); c.settings.patch({ soruAI: true }); assert.equal((await sor()).value.text, 'cevap'); assert.ok(giden.length > 0);
+  for (const [eski, bekle] of [[{ provider: 'gemini' }, false], [{ soruAI: 'true' }, false], [{ soruAI: true }, true]]) { fs.writeFileSync(path.join(D, 'ayarlar.json'), JSON.stringify(eski)); assert.equal(mk().settings.get().soruAI, bekle, JSON.stringify(eski)); }
+});
+
+test('0.8.1’den yükseltme: hazır sorular pakete gelir, verilen onay ve seçilen video korunur', () => {
+  const D = tmp(), eski = tmp(), sc = { isAvailable: () => true, encrypt: (s) => s, decrypt: (s) => s }; fs.cpSync(path.join(SEED, 'packages'), path.join(eski, 'packages'), { recursive: true });
+  for (const f of fs.readdirSync(path.join(eski, 'packages'))) { const y = path.join(eski, 'packages', f), j = JSON.parse(fs.readFileSync(y, 'utf8')); delete j.sc; fs.writeFileSync(y, JSON.stringify(j)); }
+  let c = createCore({ dataDir: D, seedDir: eski, secretCrypto: sc }); c.applySeed(); const st = c.store.get('status/kizil').data; assert.ok(!c.store.get('packages/kizil').data.sc);
+  c.store.set('status/kizil', { ...st, ap: { at: 5, vid: 'https://youtu.be/abcdefghijk', pkgAt: st.pkgAt } });
+  c = createCore({ dataDir: D, seedDir: SEED, secretCrypto: sc }); assert.equal(c.applySeed().updated, 29);
+  const pk = c.store.get('packages/kizil').data, s2 = c.store.get('status/kizil').data; assert.equal(pk.sc.length, 12); assert.equal(s2.ap.pkgAt, s2.pkgAt); assert.equal(s2.ap.vid, 'https://youtu.be/abcdefghijk');
 });
 
 test('Faaliyet raporu: dört fotoğraf ayrı klasörde; doğrulama; kayıt silinince fotoğraflar da silinir; il ve ilçe ayarı', async () => {
@@ -341,7 +358,8 @@ test('Dönemler: kapatınca hiçbir şey silinmez, geri açılır; kalıcı silm
   let o = await r('donemOzet'); assert.deepEqual(o.donem.bahar, { t: 'Bahar', at: 5, konu: 1, paket: 1, seminer: 1, katilim: 10, son: 10 }); assert.equal(o.donem.guz2026.seminer, 1); assert.deepEqual(o.kapali, {});
   await assert.rejects(r('donemSil', 'bahar')); await assert.rejects(r('donemKapat', 'yok')); await assert.rejects(r('donemKapat', '../x'));
   o = await r('donemKapat', 'bahar'); assert.ok(o.kapali.bahar > 0); assert.equal(S.list('kayitlar').length, 3); assert.ok(S.get('packages/bahar~x').exists);
-  o = await r('donemAc', 'bahar'); assert.deepEqual(o.kapali, {}); await r('donemKapat', 'bahar'); o = await r('donemSil', 'bahar');
+  S.set('sorular/bahar~x', { ek: [] }); S.set('sorular/kizil', { ek: [] });
+  o = await r('donemAc', 'bahar'); assert.deepEqual(o.kapali, {}); await r('donemKapat', 'bahar'); o = await r('donemSil', 'bahar'); assert.ok(!S.get('sorular/bahar~x').exists && S.get('sorular/kizil').exists, 'yalnızca silinen dönemin soruları gider');
   assert.ok(!o.donem.bahar && !o.kapali.bahar); for (const p of ['terms/bahar', 'packages/bahar~x', 'status/bahar~x', 'texts/bahar~x~0', 'gorsel/bahar~x', 'kayitlar/kaaaa1', 'rapor/kaaaa1']) assert.equal(S.get(p).exists, false, p);
   for (const p of ['terms/bahar2', 'packages/bahar2~x', 'status/bahar2~x', 'texts/bahar2~x~0', 'gorsel/bahar2~x', 'kayitlar/kaaaa2', 'rapor/kaaaa2', 'kayitlar/kaaaa3']) assert.equal(S.get(p).exists, true, p);
   await r('donemKapat', 'guz2026'); o = await r('donemSil', 'guz2026'); assert.ok(o.kapali.guz2026 && o.donem.guz2026.seminer === 0); assert.equal(S.ids('packages').length, n0 + 1, 'programla gelen paketler durur'); assert.ok(S.get('kayitlar/kaaaa2').exists);
@@ -355,5 +373,71 @@ test('Hazır konular: “quiz” ve “hocanıza sorun” geçmez, anlatım uzun
     const tb = p.slides[p.slides.length - 1].tb; assert.equal(tb.length, 2, f); assert.deepEqual(tb.map((x) => x.d).sort(), [false, true], f);
     for (const x of tb) { assert.ok(x.c.length <= 125 && !/\?$/.test(x.c) && x.e.startsWith(x.d ? 'Doğru. ' : 'Yanlış. '), f + ' ' + x.c); assert.ok(!/metne göre|yazara göre|quiz/i.test(x.c + x.e), f); }
     for (const s of p.slides) assert.ok(!/hocamıza danış|hocanıza|hocamızla/.test(s.n + s.b), f + ' ' + s.t);
+  }
+});
+
+// ---------- yedek ----------
+const { zipYaz, zipOku, kurtar } = require('../core/yedek');
+const SIFRE = { isAvailable: () => true, encrypt: (s) => Buffer.from('ENC' + s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString().slice(3) };
+const cekirdek = (dataDir, version) => createCore({ dataDir, seedDir: SEED, secretCrypto: SIFRE, version: version || '0.8.0' });
+const girdiler = (f) => { const l = []; zipOku(f, (ad, v) => l.push([ad, v])); return l; };
+function dolu(dir) {
+  const c = cekirdek(dir); c.applySeed();
+  c.secrets.set('gemini', 'cok-gizli-anahtar-1'); c.settings.patch({ provider: 'gemini' });
+  c.store.set('kayitlar/kabc123', { at: 1, id: 'kizil', t: 'Kızılelma', n: 12 }); c.store.set('terms/bahar', { title: 'Bahar', weeks: [] }); c.store.set('texts/bahar~x~0', { x: 'ğüşiöç' });
+  c.store.set('meta/modeller', { x: 1 }); c.store.update('status/kizil', { ap: { at: 5, pkgAt: 1 } });
+  fs.mkdirSync(path.join(dir, 'rapor'), { recursive: true }); fs.writeFileSync(path.join(dir, 'rapor', 'a'.repeat(40) + '.jpg'), Buffer.from([0xff, 0xd8, 1, 2, 3]));
+  fs.mkdirSync(path.join(dir, 'ses'), { recursive: true }); fs.writeFileSync(path.join(dir, 'ses', 'x.wav'), 'ses'); return c;
+}
+
+test('Yedek: tek dosyaya yazılır, başka bilgisayarda aynen açılır; anahtar ve hazır sesler yedeğe girmez', () => {
+  const A = tmp(), a = dolu(A), usb = tmp(), f = path.join(usb, 'Yedek.zip'), r = a.yedek.al(f, { 'sem:term': 'bahar' });
+  assert.equal(r.ad, 'Yedek.zip'); assert.deepEqual(r.say, { seminer: 1, paket: 29, donem: 1, foto: 1 }); assert.equal(r.atlanan, 0); assert.equal(r.bayt, fs.statSync(f).size); assert.deepEqual(fs.readdirSync(usb), ['Yedek.zip'], 'yarım dosya kalmaz');
+  const g = girdiler(f), adlar = g.map((x) => x[0]), hepsi = Buffer.concat(g.map((x) => x[1])).toString('utf8');
+  assert.ok(!adlar.some((n) => /anahtar|^ses|modeller|meta\/yedek/.test(n)), adlar.join()); assert.ok(!/cok-gizli/.test(hepsi) && !hepsi.includes(Buffer.from('ENCcok-gizli-anahtar-1').toString('base64')));
+  assert.equal(a.api.yedekDurum().son.ad, 'Yedek.zip'); assert.equal(a.api.yedekDurum().oner, false); assert.equal(a.yedek.klasor(), usb);
+  const B = tmp(), b = cekirdek(B); b.applySeed(); b.store.set('kayitlar/kyeni99', { at: 9, id: 'soy' }); b.secrets.set('openai', 'b-anahtari-99');
+  assert.equal(b.yedek.oku(f).say.seminer, 1); const o = b.yedek.yukle(f); assert.deepEqual(o.tercih, { 'sem:term': 'bahar' });
+  assert.deepEqual(b.store.ids('kayitlar'), ['kabc123']); assert.deepEqual(b.store.get('texts/bahar~x~0').data, { x: 'ğüşiöç' }); assert.deepEqual(b.store.get('status/kizil').data.ap, { at: 5, pkgAt: 1 });
+  assert.deepEqual(fs.readFileSync(path.join(B, 'rapor', 'a'.repeat(40) + '.jpg')), Buffer.from([0xff, 0xd8, 1, 2, 3])); assert.equal(b.settings.get().provider, 'gemini', 'ayarlar yeniden okunur');
+  assert.equal(b.secrets.get('openai'), 'b-anahtari-99', 'bu bilgisayarın anahtarına dokunulmaz'); assert.equal(b.secrets.get('gemini') || '', '');
+  assert.deepEqual(fs.readdirSync(B).filter((n) => /gecici|suruyor|ara$/.test(n)), []);
+  // yanlış yüklendiyse geri dönülür, ondan da dönülür
+  assert.equal(b.api.yedekDurum().geri, true); b.yedek.geriAl(); assert.deepEqual(b.store.ids('kayitlar'), ['kyeni99']); assert.equal(b.settings.get().provider, 'openai'); b.yedek.geriAl(); assert.deepEqual(b.store.ids('kayitlar'), ['kabc123']);
+});
+
+test('Yedek: bozuk, yabancı, daha yeni ya da yol dışına çıkan dosya reddedilir; hiçbir şey değişmez', () => {
+  const A = tmp(), a = dolu(A), usb = tmp(), f = path.join(usb, 'y.zip'), J = (o) => () => Buffer.from(JSON.stringify(o)); a.yedek.al(f);
+  const once = JSON.stringify([a.store.list('kayitlar'), a.settings.get()]), B = { uygulama: 'SeminerAsistani', bicim: 1, at: 1, surum: '0.8.0', say: {} };
+  const dene = (ad, yap, re) => { const y = path.join(usb, ad); yap(y); assert.throws(() => a.yedek.oku(y), (e) => e.code === 'yedek' && re.test(e.message), ad); assert.throws(() => a.yedek.yukle(y), (e) => e.code === 'yedek', ad); };
+  const ham = fs.readFileSync(f);
+  dene('yarim.zip', (y) => fs.writeFileSync(y, ham.subarray(0, ham.length >> 1)), /değil ya da bozulmuş/);
+  dene('bozuk.zip', (y) => { const b = Buffer.from(ham); b[Math.floor(b.length / 2)] ^= 0xff; b[Math.floor(b.length / 3)] ^= 0xff; fs.writeFileSync(y, b); }, /değil ya da bozulmuş/);
+  dene('bos.zip', (y) => fs.writeFileSync(y, ''), /değil ya da bozulmuş/); dene('resim.zip', (y) => fs.writeFileSync(y, Buffer.alloc(5000, 65)), /değil ya da bozulmuş/); dene('yok.zip', () => {}, /açılamadı/);
+  dene('baska.zip', (y) => zipYaz(y, [{ ad: 'kayit/a/b.json', oku: J({}) }]), /değil ya da bozulmuş/);
+  dene('yeni.zip', (y) => zipYaz(y, [{ ad: 'yedek.json', oku: J({ ...B, surum: '0.10.0' }) }]), /daha yeni bir sürümüyle \(0\.10\.0\)/);
+  dene('kirik.zip', (y) => zipYaz(y, [{ ad: 'yedek.json', oku: J(B) }, { ad: 'kayit/a/b.json', oku: () => Buffer.from('{kırık') }]), /kayıt okunamadı/);
+  for (const kotu of ['../disari.json', 'kayit/../../x.json', '/etc/x.json', 'C:\\x.json', 'anahtarlar.json', 'ses/x.wav', 'kayit/a/b.exe', 'gorsel/x.jpg']) dene('yol.zip', (y) => zipYaz(y, [{ ad: 'yedek.json', oku: J(B) }, { ad: kotu, oku: J({}) }]), /değil ya da bozulmuş/);
+  assert.equal(JSON.stringify([a.store.list('kayitlar'), a.settings.get()]), once); assert.deepEqual(fs.readdirSync(A).filter((n) => /gecici|suruyor|onceki/.test(n)), []); assert.throws(() => a.yedek.geriAl(), /Geri alınacak/);
+  assert.throws(() => a.yedek.al(path.join(usb, 'cikarilmis-usb', 'y.zip')), /yazılamadı\. USB takılı mı/);
+  // okunamayan bir kayıt yedeği kullanılmaz hâle getirmez: atlanır, bildirilir
+  fs.writeFileSync(path.join(A, 'kayit', 'kayitlar', 'kbozuk1.json'), '{kırık'); const r = a.yedek.al(f); assert.equal(r.atlanan, 1); assert.equal(a.yedek.oku(f).say.seminer, 1);
+});
+
+test('Yedek: yükleme sırasında bilgisayar kapanırsa açılışta eski kayıtlar yerine döner; hatırlatma ayda bir', () => {
+  const D = tmp(), a = dolu(D), P = (...x) => path.join(D, ...x);
+  // “kayit” taşınmış, yedekteki yerine konmuş, “rapor” henüz taşınmamışken elektrik kesildi
+  fs.mkdirSync(P('onceki-kayitlar')); fs.writeFileSync(P('yedek-suruyor'), ''); fs.renameSync(P('kayit'), P('onceki-kayitlar', 'kayit')); fs.mkdirSync(P('kayit', 'kayitlar'), { recursive: true }); fs.writeFileSync(P('kayit', 'kayitlar', 'kyarim1.json'), '{}'); fs.mkdirSync(P('yedek-gecici'));
+  const b = cekirdek(D); assert.deepEqual(b.store.ids('kayitlar'), ['kabc123']); assert.equal(fs.readdirSync(P('rapor')).length, 1); assert.deepEqual(fs.readdirSync(D).filter((n) => /gecici|suruyor/.test(n)), []);
+  // “geri al” yarıdayken: şimdiki kayıtlar yerinde, geri alınacaklar da kaybolmaz
+  fs.rmSync(P('onceki-kayitlar'), { recursive: true, force: true }); fs.mkdirSync(P('onceki-ara')); fs.mkdirSync(P('onceki-kayitlar')); fs.writeFileSync(P('yedek-suruyor'), ''); fs.renameSync(P('kayit'), P('onceki-kayitlar', 'kayit')); fs.mkdirSync(P('kayit', 'eski'), { recursive: true });
+  assert.equal(kurtar(D), true); assert.ok(fs.existsSync(P('kayit', 'kayitlar', 'kabc123.json')) && fs.existsSync(P('onceki-kayitlar', 'kayit', 'eski')) && !fs.existsSync(P('onceki-ara'))); assert.equal(kurtar(D), false);
+  const n = cekirdek(tmp()); n.applySeed(); assert.equal(n.api.yedekDurum().oner, false, 'yeni kurulumda hatırlatma yok'); assert.equal(a.api.yedekDurum().oner, true);
+  a.store.set('meta/yedek', { at: Date.now() - 31 * 864e5, ad: 'y.zip', dir: D }); assert.equal(a.api.yedekDurum().oner, true); a.store.set('meta/yedek', { at: Date.now() - 29 * 864e5, ad: 'y.zip', dir: D }); assert.equal(a.api.yedekDurum().oner, false);
+});
+
+test('Mikrofon ayarı: eski sürümden gelen ve bozuk ayar dosyasında kapalı sayılır', () => {
+  for (const [eski, bekle] of [[{ provider: 'gemini' }, false], [{ mikrofon: 'true' }, false], [{ mikrofon: 1 }, false], [{ mikrofon: true }, true]]) {
+    const D = tmp(); fs.writeFileSync(path.join(D, 'ayarlar.json'), JSON.stringify(eski)); assert.equal(cekirdek(D).settings.get().mikrofon, bekle, JSON.stringify(eski));
   }
 });

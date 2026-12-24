@@ -6,7 +6,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
 const CAL = JSON.parse(/<script type="application\/json" id="cal">(.*?)<\/script>/s.exec(html)[1]);
 const PDFTXT = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer', 'seminer-pdf.json'), 'utf8'));
-const TOC = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'toc_mock.json'), 'utf8'));
+const TOC = [{"title":"ANADOLU'NUN TÜRKLEŞMESİ ve TÜRKİYE TARİHİ","page":6},{"title":"ATATÜRK ve TÜRK DÜNYASINDA BİRLİK DÜŞÜNCESİ","page":33},{"title":"32 FARZ ve 54 FARZ","page":39},{"title":"BİLGE KAĞAN YAZITI","page":43},{"title":"BAŞBUĞ ALPARSLAN TÜRKEŞ’İN HAYATI","page":50},{"title":"BÜYÜK TÜRK DİN BİLGİNİ MATURİDİ’NİN TEMEL GÖRÜŞLERİ VE AHLAK ANLAYIŞI","page":129},{"title":"CİHAN HÂKİMİYETİ MEFKÛRESİNİN TARİHÎ AKİSLERİ","page":136},{"title":"DESTAN VE EFSANELERE GÖRE İSLÂM'DAN ÖNCE TÜRK CİHAN HÂKİMİYETİ MEFKURESİ","page":140},{"title":"DEVLET FELSEFEMİZ ve TÜRK MİLLİYETÇİLİĞİ","page":146},{"title":"DOKUZ IŞIK DOKTRİNİ","page":152},{"title":"ESKİ TÜRKLERDE MİLLET VE DEVLET","page":179},{"title":"DUA SURELERİ","page":183},{"title":"LİDERİMİZ DEVLET BAHÇELİ BEY’İN TÜRK GENÇLİK TASAVVURU BAĞLAMINDA ÜLKÜ – ŞUUR KAVRAMLARI","page":196},{"title":"HOCA AHMET YESEVİ ve DİVAN-I HİKMET","page":201},{"title":"İBADET ve İSLAM’IN ŞARTLARI","page":206},{"title":"II. DÜNYA SAVAŞI'NDAN SONRA TÜRKÇÜLÜK VE XX. YÜZYILDAN SONRA ONUN GELİŞİMİ","page":212},{"title":"İSLÂMİYET ve TÜRKLER","page":229},{"title":"KIZIL ELMA","page":232},{"title":"KÜL TİGİN ANITI","page":235},{"title":"LİDER, TEŞKİLAT, DOKTRİN","page":241},{"title":"ORHUN ABİDELERİ VE TÜRK DÜŞÜNCE SİSTEMİNDEKİ YERİ","page":245},{"title":"MHP'NİN DOĞUŞU","page":254},{"title":"MİLLET ŞUURUNDAN MİLLİYETÇİLİĞE","page":296},{"title":"NEDEN TÜRK-İSLÂM ÜLKÜSÜ?","page":302},{"title":"OSMANLI DEVLETİ","page":305},{"title":"PEYGAMBER KAVRAMI ve PEYGAMBERLERE İMAN","page":343},{"title":"RÖNESANS VE REFORM HAREKETLERİ","page":350},{"title":"SEVR ANTLAŞMASI","page":369},{"title":"TEMİZLİK VE ABDEST","page":384},{"title":"TONYUKUK YAZITI","page":394},{"title":"TURANCILIK","page":398},{"title":"TÜRK MİLLİ MÜCADELE HAREKETİ VE KUVA-YI MİLLİYE RUHU","page":401},{"title":"TÜRK SOYU ve TÜRK DİLİ","page":413},{"title":"TÜRK MİLLİYETÇİLİĞİNİN DOĞUŞU ve GELİŞİMİ","page":415},{"title":"TÜRKLERİN IRKÎ HUSUSİYETLERİNE DÂİR","page":423},{"title":"ÜLKÜCÜ HAREKET","page":429}];
 
 const calendar = {
   title: '2026-2027 Güz Dönemi', toc: TOC,
@@ -87,14 +87,17 @@ function answer(input, M) {
     if ((m = /SADECE ilk (\d+) slaytı/.exec(input))) to = +m[1]; else if ((m = /SADECE (\d+)\. slayttan (\d+)\. slayda/.exec(input))) { from = +m[1] - 1; to = +m[2]; }
     return { us: 'Bu konunun sesi: coşkulu ve sahiplenen.', om: pk.om, nt: pk.nt, plan: pk.slides.map((s) => ({ t: s.t, odak: 'odak' })), slides: clone(pk.slides).slice(from, to).map((x) => ({ ...x, b: x.b.map((y, i) => (i ? y : 'Metne göre ' + y)) })) };  // sahte yapay zekâ kuralı çiğner; uygulama temizlemeli
   }
-  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, ek: pk.ek, closing: (M.yasak ? 'Quiz bitti, ayrıntısını hocanıza sorun. ' : '') + pk.closing, rapor: 'Metne göre ' + title + ' konulu seminer düzenlendi. Başlıklar anlatıldı.' });
+  if (/BİLGİ SORULARI VE DİĞER ÖĞELER/.test(input)) return clone({ quiz: pk.quiz, disc: pk.disc, videoq: pk.videoq, ek: pk.ek, soru: SORU(M.yasak), closing: (M.yasak ? 'Quiz bitti, ayrıntısını hocanıza sorun. ' : '') + pk.closing, rapor: 'Metne göre ' + title + ' konulu seminer düzenlendi. Başlıklar anlatıldı.' });
   if (/otomatik denetim sorunlar buldu/.test(input)) {
     const items = JSON.parse(/ÖĞELER \(JSON[^\n]*\n(.*)\n/.exec(input)[1]), out = {};
     Object.keys(items).forEach((k) => { const m = /^([sq])(\d+)$/.exec(k); out[k] = m ? clone((m[1] === 's' ? pk.slides : pk.quiz)[+m[2]]) : clone(pk[k]); });
     return out;
   }
+  if (/konulu seminer bitti; gençler soru soracak/.test(input)) return clone({ soru: SORU() });
   if (/titiz bir kaynak denetçisisin/.test(input)) return { issues: [] };
   return { __bad: 'tanınmayan istem' };
 }
 
+// hazır soru-cevap: biri kaynağı anıyor, biri kaynakta olmayan sayı içeriyor; ikisi de listeye alınmamalı
+function SORU(yasak) { return ['Neden bu konu önemli?', 'Bugün bize ne söylüyor?', 'Sonra ne oldu peki?', 'Bunu kim başlattı?', 'Halk bunu nasıl karşıladı?', 'Bizim payımıza ne düşüyor?'].map((s, i) => ({ s, c: 'Bu konu milletimizin ortak hafızasında yer eden önemli bir adımdır ve bize birlik olmayı öğretir. Anlatılan ' + ['ilk', 'ikinci', 'üçüncü', 'dördüncü', 'beşinci', 'altıncı'][i] + ' nokta da budur.' })).concat([{ s: 'Kaynakta ne yazıyor?', c: 'Metne göre bu konu metinde uzun uzun anlatılır ve yazar böyle düşünür.' }, { s: 'Kaç kişi katıldı?', c: 'Tam 987654 kişi katıldı ve bu sayı herkesi çok şaşırttı, bunu unutmayın.' }], yasak ? [{ s: 'Bunu kime sorayım?', c: 'Bunun ayrıntısını hocanıza sorun, o size en doğru cevabı mutlaka verecektir.' }] : []); }
 module.exports = { answer, CAL, calendar, recs, PKG, PDFTXT };

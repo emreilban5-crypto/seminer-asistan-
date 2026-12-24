@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { createStore } = require('./store');
 const { createSettings, createSecrets, createLogo, PROVIDERS, KEY_NAMES } = require('./settings');
 const { createAI, PROVIDERS: AIP } = require('./ai');
+const { createFetch, agAyari } = require('./ai/util');
 const { checkVideos, searchVideos } = require('./video');
 const { webFacts, quickGate, gatePrompt, readGate, HELP } = require('./web-facts');
 const { createImages } = require('./images');
@@ -13,14 +14,17 @@ const { createTtsCache } = require('./tts-cache');
 const { createLocalTts, RATE: LOCAL_RATE } = require('./local-tts');
 const { createDiag } = require('./diag');
 const { createDonem } = require('./donem');
+const { createYedek, kurtar } = require('./yedek');
 
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 
 // Söz verilen sürede çözülmezse yedek değerle sürer.
 function within(p, ms, late) { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late()), ms); })]).finally(() => clearTimeout(t)); }
 
-function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, version, localTtsOpts }) {
+function createCore({ dataDir, seedDir, fetchImpl, tarayiciFetch, log, secretCrypto, retryDelays, version, localTtsOpts }) {
+  if (!fetchImpl) { agAyari(); fetchImpl = createFetch({ node: (u, o) => fetch(u, o), tarayici: tarayiciFetch, log }); }  // bütün internet istekleri buradan geçer
   const providerDefaults = Object.fromEntries(Object.entries(AIP).map(([k, v]) => [k, v.defaults]));
+  kurtar(dataDir);  // yarım kalmış yedek yüklemesi varsa geri alınır
   const store = createStore({ dir: path.join(dataDir, 'kayit') });
   const settings = createSettings({ file: path.join(dataDir, 'ayarlar.json'), providerDefaults });
   const logo = createLogo({ dir: dataDir });
@@ -32,10 +36,12 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
   const localTts = createLocalTts({ dir: path.join(dataDir, 'ses-modeli'), fetchImpl, ...(localTtsOpts || {}) });
   const ai = createAI({ fetchImpl, retryDelays, getSettings: () => settings.get(), getKey: (n) => secrets.get(n), ttsCache, localTts,
     loadModels: () => { const r = store.get('meta/modeller'); return r.exists ? r.data : null; }, saveModels: (o) => store.set('meta/modeller', o) });
-  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl });
+  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl, tekrarMs: retryDelays ? retryDelays[0] : undefined });
   const fotolar = createImages({ dir: path.join(dataDir, 'rapor'), store, coll: 'rapor' });  // faaliyet raporu fotoğrafları: yalnızca bu bilgisayarda
   const raporNo = (id, key) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id) || (key !== undefined && !/^[1-4]$/.test(String(key)))) throw Object.assign(new Error('Geçersiz rapor.'), { code: 'bad_request' }); };
-  const donem = createDonem({ store, images, fotolar });
+  const donem = createDonem({ store, images, fotolar }), yedek = createYedek({ dataDir, store, version });
+  // Yedek geri yüklenince ya da geri alınınca bellekteki ayarlar ve hazır konular tazelenir (sayfa da yenilenir).
+  const tazele = () => { settings.reload(); ai.resetModels(); applySeed(); };
   const runtime = {};  // yerel sunucu açılınca ana süreç doldurur: {port, preferred}
 
   // Hazır paketleri (tohum) ilk açılışta ve sürüm güncellenince yazar; kullanıcının değiştirdiği paketlere dokunmaz.
@@ -103,9 +109,10 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
       };
       return ai.run({ id: typeof p.id === 'string' ? p.id.slice(0, 80) : undefined, input: p.input, opts });
     },
-    // “Soru sor”: seminer metni + internet bilgisi harmanlanır. Vikipedi her zaman (ücretsiz) denenir; anahtar izin veriyorsa
+    // Listede olmayan sorunun yapay zekâya sorulması (varsayılan kapalı; Ayarlar → Gizlilik). Seminer metni + internet bilgisi harmanlanır. Vikipedi her zaman (ücretsiz) denenir; anahtar izin veriyorsa
     // yapay zekânın kendi web araması da açılır. İzin yoksa bu oturumda bir daha denenmez ve cevap web aramasız alınır.
     qaAsk: async (p) => {
+      if (settings.get().soruAI !== true) throw Object.assign(new Error('Yapay zekâya soru sorma kapalı; soru hiçbir yere gönderilmedi.'), { code: 'qa_off' });
       const q = p || {}, question = String(q.question || '').replace(/\s+/g, ' ').trim().slice(0, 500);
       if (!question || typeof q.prompt !== 'string' || q.prompt.length > 200000) throw Object.assign(new Error('Geçersiz istek.'), { code: 'bad_request' });
       const id = typeof q.id === 'string' ? q.id.slice(0, 80) : undefined, prov = settings.get().provider;
@@ -135,7 +142,8 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     },
     aiCancel: (id) => ai.cancel(String(id)),
     aiTest: () => ai.test(),
-    sttTranscribe: (p) => ai.transcribe({ audio: Buffer.from(p.audio), mime: String((p && p.mime) || 'audio/webm') }),
+    // Ses kaydı yalnızca kullanıcı Ayarlar’dan açtıysa dışarı çıkar; sayfada bir hata olsa bile burada durdurulur.
+    sttTranscribe: (p) => settings.get().mikrofon !== true ? Promise.reject(Object.assign(new Error('Mikrofonla soru kapalı. Ses kaydı gönderilmedi; soruyu yazabilirsiniz.'), { code: 'mic_off' })) : ai.transcribe({ audio: Buffer.from(p.audio), mime: String((p && p.mime) || 'audio/webm') }),
     ttsSpeak: (p) => {
       const q = p || {};
       if (typeof q.text !== 'string') return Promise.reject(Object.assign(new Error('Geçersiz istek.'), { code: 'bad_request' }));
@@ -202,6 +210,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     // Seminer kaydından tek satır siler (başka koleksiyona dokunmaz)
     kayitSil: (id) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id)) throw Object.assign(new Error('Geçersiz kayıt.'), { code: 'bad_request' }); const r = store.del('kayitlar/' + id); try { fotolar.drop(id); } catch (e) { /* fotoğrafı yoktu */ } return r; },
     // Dönemler: kapatma, geri açma, kalıcı silme
+    yedekDurum: () => yedek.durum(),
     donemOzet: () => donem.ozet(),
     donemKapat: (tid) => donem.kapat(tid),
     donemAc: (tid) => donem.ac(String(tid)),
@@ -226,7 +235,7 @@ function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, ve
     try { return { ok: true, value: await api[name](...(Array.isArray(args) ? args : [])) }; } catch (e) { return { ok: false, error: wrapErr(e) }; }
   }
 
-  return { api, rpc, store, settings, logo, secrets, ai, ttsCache, localTts, runtime, diag, applySeed, onDbChange: (f) => store.onChange(f) };
+  return { yedek: { ...yedek, yukle: (f) => { const o = yedek.yukle(f); tazele(); return o; }, geriAl: () => { yedek.geriAl(); tazele(); } }, api, rpc, store, settings, logo, secrets, ai, ttsCache, localTts, runtime, diag, applySeed, onDbChange: (f) => store.onChange(f) };
 }
 
 module.exports = { createCore };

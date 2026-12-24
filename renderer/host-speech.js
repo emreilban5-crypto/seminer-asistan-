@@ -1,6 +1,7 @@
 /* Ses tanıma: Electron’da tarayıcının yerleşik SpeechRecognition’ı çalışmaz (Google anahtarı yok).
    Bu dosya aynı arayüzü sunar: mikrofonu kaydeder, konuşma bitince (ya da kullanıcı durdurunca) kaydı
-   16 kHz WAV’a çevirir ve seçili yapay zekâ sağlayıcısına yazıya çevirtir. */
+   16 kHz WAV’a çevirir ve seçili yapay zekâ sağlayıcısına yazıya çevirtir.
+   Mikrofonla soru varsayılan olarak kapalıdır: HX.mik açılmadıkça sayfa ses tanımayı hiç görmez, “Mikrofon” düğmesi çıkmaz. */
 (function () {
   'use strict';
   var HX = window.__hx;
@@ -59,6 +60,7 @@
     if (this._s) { var x = new Error('Ses tanıma zaten başlatıldı.'); x.name = 'InvalidStateError'; throw x; }
     var self = this, s = this._s = { stopped: false, aborted: false, ended: false, heard: false, stream: null, rec: null, chunks: [], mime: '', t: 0, iv: 0, ac: null };
     var md = navigator.mediaDevices;
+    if (!HX.mik) { setTimeout(function () { self._fail(s, 'aborted'); status('Mikrofonla soru kapalı; lütfen yazın.'); }, 0); return; }
     if (!md || !md.getUserMedia || !window.MediaRecorder) { setTimeout(function () { self._fail(s, 'audio-capture'); }, 0); return; }
     md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }).then(function (stream) {
       if (s.aborted || s.ended) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
@@ -143,6 +145,7 @@
     }
   };
 
-  window.SpeechRecognition = Rec;
-  window.webkitSpeechRecognition = Rec;
+  ['SpeechRecognition', 'webkitSpeechRecognition'].forEach(function (n) {  // tarayıcının kendi ses tanıması da hiçbir durumda kullanılmaz
+    Object.defineProperty(window, n, { configurable: true, get: function () { return HX.mik === true ? Rec : undefined; } });
+  });
 })();

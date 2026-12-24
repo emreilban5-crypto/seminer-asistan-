@@ -243,5 +243,52 @@
     d.querySelector('.hx-kst').textContent = eks.length ? 'Eksikleri olan raporlar: ' + eks.join('; ') + '. Kayıtlardaki “Önizleme”den tamamlayabilirsiniz.' : 'Raporların hepsi tamam.';
     return d;
   }
-  HX.rapor = { ac: ac, toplu: toplu, aciklama: aciklama, yapilan: yapilan, sablon: sablon, iller: ILLER, metin: RP };
+  // ---------- başkan özeti: ayın ya da dönemin seminerleri tek sayfada ----------
+  // Yalnızca bu bilgisayardaki kayıtlardan hesaplanır; yapay zekâ kullanılmaz, kişi adı yer almaz.
+  var AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  var ayNo = function (k) { var p = k.split('-'); return +p[0] * 12 + (+p[1] - 1); }, ayKey = function (ms) { var d = new Date(ms), m = d.getMonth() + 1; return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m; };
+  var ayYaz = function (k) { return AYLAR[ayNo(k) % 12] + ' ' + k.split('-')[0]; }, kisi = function (l) { return l.filter(function (r) { return typeof r.n === 'number'; }); };
+  var topla = function (l) { return kisi(l).reduce(function (t, r) { return t + r.n; }, 0); }, orta = function (l) { var k = kisi(l); return k.length ? Math.round(topla(k) / k.length) : null; };
+  // L: bütün kayıtlar (yeniden eskiye), foto: kayıt kimliği → eklenen fotoğraf sayısı, takvim(dönem) → [[hafta, [[konu, önerilen]]]]
+  function hesap(L, sec, foto, takvim, ad) {
+    var l = L.filter(function (r) { return sec.ay ? ayKey(r.at) === sec.ay : HX.donemOf(r.id) === sec.donem; }).sort(function (a, b) { return a.at - b.at; }), say = {};
+    l.forEach(function (r) { var t = HX.donemOf(r.id); say[t] = (say[t] || 0) + 1; }); var dn = sec.donem || Object.keys(say).sort(function (a, b) { return say[b] - say[a]; })[0] || '';
+    var W = (takvim(dn) || []).filter(function (w) { return /\d+\. hafta/.test(w[0]); }), ayi = sec.ay ? AYLAR[ayNo(sec.ay) % 12] : '', plan = W.filter(function (w) { return !ayi || w[0].indexOf(ayi + ' ') === 0; });
+    var yap = {}; L.forEach(function (r) { if (HX.donemOf(r.id) === dn && r.w) yap[r.w] = 1; });
+    var o = { l: l, donem: dn, n: l.length, toplam: topla(l), ort: orta(l), sayisiz: l.length - kisi(l).length, plan: plan.length, yapilan: plan.filter(function (w) { return yap[w[0]]; }).length, fark: null, eksik: [], gelecek: [], aylar: [] };
+    o.enCok = kisi(l).sort(function (a, b) { return b.n - a.n; })[0] || null;
+    if (sec.ay) {
+      var no = ayNo(sec.ay), once = orta(L.filter(function (r) { return ayNo(ayKey(r.at)) === no - 1; })); if (o.ort !== null && once !== null) o.fark = { ay: AYLAR[(no + 11) % 12], d: o.ort - once };
+      var gl = AYLAR[(no + 1) % 12]; o.gelecekAy = gl; o.gelecek = W.filter(function (w) { return w[0].indexOf(gl + ' ') === 0; }).map(function (w) { return { h: w[0].replace(gl + ' ', ''), k: w[1].slice().sort(function (a, b) { return b[1] - a[1]; }).map(function (x) { return ad(x[0]); }).filter(Boolean) }; });
+    } else { var ay = {}; l.forEach(function (r) { var k = ayKey(r.at); (ay[k] = ay[k] || []).push(r); }); o.aylar = Object.keys(ay).sort().map(function (k) { return { ay: ayYaz(k), n: ay[k].length, toplam: topla(ay[k]), ort: orta(ay[k]) }; }); }
+    l.forEach(function (r) { var f = 4 - (foto[r._] || 0), e = [r.n == null ? 'katılımcı sayısı yazılmamış' : '', f === 4 ? 'fotoğraf yok' : f > 0 ? f + ' fotoğraf eksik' : ''].filter(Boolean); if (e.length) o.eksik.push({ r: r, t: e.join(', ') }); });
+    return o;
+  }
+  function ozetGovde(o, sec) {
+    var bas = sec.ay ? ayYaz(sec.ay) : HX.donemAdi(o.donem), en = Math.max.apply(null, [1].concat(kisi(o.l).map(function (r) { return r.n; }))), gk = function (ms) { return new Date(ms).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }); }, konu = function (r) { return esc(r.ad || r.t); };
+    var kart = function (b, d, a) { return '<div><span>' + b + '</span><b>' + d + '</b><small>' + (a || '&nbsp;') + '</small></div>'; };
+    var f = o.fark, h = K.head((sec.ay ? 'Aylık' : 'Dönemlik') + ' seminer özeti') + '<h1>' + esc(bas) + '</h1>';
+    h += '<div class="hx-ozk">' + kart('Yapılan seminer', o.n, o.plan ? (o.yapilan === o.plan ? 'Takvimdeki ' + o.plan + ' haftanın hepsi yapıldı' : 'Takvimdeki haftalar: ' + o.yapilan + ' / ' + o.plan) : '') + kart('Toplam katılım', o.toplam, o.sayisiz ? o.sayisiz + ' seminerin sayısı yazılmamış' : '') +
+      kart('Seminer başına ortalama', o.ort === null ? '–' : o.ort, f ? (f.d === 0 ? f.ay + ' ayıyla aynı' : f.ay + ' ayına göre ' + Math.abs(f.d) + ' kişi ' + (f.d > 0 ? 'fazla' : 'az')) : '') + kart('En kalabalık seminer', o.enCok ? o.enCok.n : '–', o.enCok ? konu(o.enCok) : '') + '</div>';
+    h += '<section><h2>Seminerler ve katılım</h2><table class="hx-ozt"><tbody>' + o.l.map(function (r) { return '<tr><td>' + esc(gk(r.at)) + '</td><td>' + konu(r) + '</td><td class="hx-ozb">' + (r.n == null ? '<span>sayı yazılmamış</span>' : '<i style="width:' + (r.n / en * 78).toFixed(1) + '%"></i><span>' + r.n + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></section>';
+    if (o.aylar.length > 1) h += '<section><h2>Aylara göre</h2><table class="hx-oza"><thead><tr><th>Ay</th><th>Seminer</th><th>Toplam katılım</th><th>Ortalama</th></tr></thead><tbody>' + o.aylar.map(function (a) { return '<tr><td>' + esc(a.ay) + '</td><td>' + a.n + '</td><td>' + a.toplam + '</td><td>' + (a.ort === null ? '–' : a.ort) + '</td></tr>'; }).join('') + '</tbody></table></section>';
+    h += '<section><h2>Faaliyet raporları</h2>' + (o.eksik.length ? '<p>' + (o.n === o.eksik.length ? 'Tamamlanmış rapor yok. Eksikler:' : (o.n - o.eksik.length) + ' rapor tamam, ' + o.eksik.length + ' raporda eksik var:') + '</p><ul>' + o.eksik.map(function (x) { return '<li>' + esc(gk(x.r.at)) + ', ' + konu(x.r) + ': ' + x.t + '</li>'; }).join('') + '</ul>' : '<p>Bütün raporların sayısı ve fotoğrafları tamam.</p>') + '</section>';
+    if (sec.ay && o.gelecek.length) h += '<section><h2>' + o.gelecekAy + ' ayının konuları</h2><ul>' + o.gelecek.map(function (g) { return '<li><b>' + esc(g.h) + ':</b> ' + g.k.map(esc).join(' ya da ') + '</li>'; }).join('') + '</ul></section>';
+    return h + '<p class="hx-ozn">' + gun(Date.now()) + ' tarihinde seminer kayıtlarından hesaplandı.</p>';
+  }
+  async function ozet(f) {
+    var L = await HX.kayitSatir(); if (!L.length) throw new Error('Henüz seminer kaydı yok.'); var foto = {}, tek = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }); };
+    await Promise.all(L.map(async function (r) { try { foto[r._] = Object.keys(((await call('raporGet', [r._])) || {}).items || {}).length; } catch (e) { foto[r._] = 0; } }));
+    var ay = tek(L.map(function (r) { return ayKey(r.at); })).sort().reverse(), dn = tek(L.map(function (r) { return HX.donemOf(r.id); })), ilk = f && f.ay && ay.indexOf(f.ay) >= 0 ? 'a' + f.ay : f && f.donem && dn.indexOf(f.donem) >= 0 ? 'd' + f.donem : 'a' + ay[0], sec = null;
+    var coz = function (v) { return v.charAt(0) === 'a' ? { ay: v.slice(1) } : { donem: v.slice(1) }; }; sec = coz(ilk);
+    var d = K.paper('hx-ozeti', 'Başkan özeti', '', function () { return 'Seminer ozeti ' + (sec.ay ? ayYaz(sec.ay) : HX.donemAdi(sec.donem)); }), sh = d.querySelector('.hx-sheet');
+    d.querySelector('.hx-kbar').insertBefore(K.html('<div class="hx-rs"><label>Özet <select id="hx-ozs"><optgroup label="Aylık">' + ay.map(function (k) { return '<option value="a' + k + '">' + ayYaz(k) + '</option>'; }).join('') + '</optgroup><optgroup label="Dönemlik">' + dn.map(function (t) { return '<option value="d' + esc(t) + '">' + esc(HX.donemAdi(t)) + '</option>'; }).join('') + '</optgroup></select></label></div>'), d.querySelector('.hx-kst'));
+    var ciz = function () {
+      var o = hesap(L, sec, foto, function (t) { return HX.ctl.takvim(t); }, function (id) { var k = HX.ctl.konu(id); return k && k.t; }); sh.classList.remove('hx-uzun'); sh.innerHTML = '<div class="hx-in">' + ozetGovde(o, sec) + '</div>';
+      var ic = sh.firstChild, cs = getComputedStyle(sh), yer = sh.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, p = 11.5; for (; p >= 8.5; p -= 0.25) { ic.style.fontSize = p + 'pt'; if (ic.offsetHeight <= yer) break; }
+      if (p < 8.5) { ic.style.fontSize = '10pt'; sh.classList.add('hx-uzun'); }  // çok uzun dönemde ikinci sayfaya geçer
+    };
+    var S = d.querySelector('#hx-ozs'); S.value = ilk; S.onchange = function () { sec = coz(S.value); ciz(); }; ciz(); return d;
+  }
+  HX.rapor = { ozet: ozet, hesap: hesap, ac: ac, toplu: toplu, aciklama: aciklama, yapilan: yapilan, sablon: sablon, iller: ILLER, metin: RP };
 })();
