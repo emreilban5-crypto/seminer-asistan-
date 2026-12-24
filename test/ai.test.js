@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { createMock, send, oaText, oaSearch, oaIncomplete, gmText, err, slow, drop } = require('./mockprov');
 const { createCore } = require('../core');
-const { extractJson, createFetch, agKodu, agAyari } = require('../core/ai/util');
+const { extractJson } = require('../core/ai/util');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'seminer-'));
 let mock;
@@ -439,43 +439,4 @@ test('Ses tanıma ve bulut sesi de çalışan modele geçer; ses aynı önbellek
   c = mk('gemini'); mock.on('gemini.interactions', (q, s, e) => (e.json.model === 'gemini-3.8-flash-tts' ? send(s, 429, DOLU) : inter(wavB64(1200, 24000))(q, s, e)));
   r = await speak(c, { text: 'Birinci cümle.' }); assert.equal(r.ok, true, JSON.stringify(r)); r = await speak(c, { text: 'İkinci cümle.' }); assert.deepEqual(mock.reqs('gemini.interactions').map((x) => x.json.model), ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-lite-tts']);
   r = await speak(c, { text: 'Birinci cümle.' }); assert.equal(r.value.cached, true); assert.equal(mock.reqs('gemini.interactions').length, 3);
-});
-
-// ---------- dayanıklı bağlantı (telefon interneti) ----------
-const agHata = (code) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
-
-test('Bağlantı: kurulamazsa aynı istek tarayıcı yolundan gider, çalışan yol başa geçer; ulaşmış istek yinelenmez', async () => {
-  const say = { n: 0, t: 0 }, gun = []; let n = async () => { throw agHata('ETIMEDOUT'); }, t = async () => new Response('tamam');
-  const f = createFetch({ node: (...a) => { say.n++; return n(...a); }, tarayici: (...a) => { say.t++; return t(...a); }, log: (m) => gun.push(m) });
-  assert.equal(await (await f('https://ornek.test/a?key=GIZLI', { method: 'POST', body: '{}' })).text(), 'tamam'); assert.deepEqual(say, { n: 1, t: 1 }); assert.equal(f.yol(), 'tarayici');
-  assert.match(gun[0], /ornek\.test ETIMEDOUT/); assert.ok(!gun.join().includes('GIZLI'), 'günlüğe adresin yalnızca sunucu adı yazılır');
-  await f('https://ornek.test/b'); assert.deepEqual(say, { n: 1, t: 2 }, 'çalışan yol hatırlanır');
-  t = async () => { throw new Error('net::ERR_INTERNET_DISCONNECTED'); }; n = async () => new Response('n'); assert.equal(await (await f('https://ornek.test/c')).text(), 'n'); assert.equal(f.yol(), 'node');
-  // ikisi de kapalı: ilk hatanın kodu korunur
-  n = async () => { throw agHata('ENOTFOUND'); }; await assert.rejects(f('https://ornek.test/d'), (e) => agKodu(e) === 'ENOTFOUND');
-  // istek sunucuya ulaşmışken kopma: POST ikinci kez gitmez, GET gider
-  n = async () => { throw agHata('ECONNRESET'); }; t = async () => new Response('t'); say.t = 0; await assert.rejects(f('https://ornek.test/e', { method: 'POST', body: '{}' })); assert.equal(say.t, 0); assert.equal(await (await f('https://ornek.test/e')).text(), 't');
-  // durdurulan istek ve HTTP hataları yedek yola gitmez
-  const ac = new AbortController(); ac.abort(); const g = createFetch({ node: async () => { throw agHata('ETIMEDOUT'); }, tarayici: async () => { throw new Error('gitmemeli'); } }); await assert.rejects(g('https://ornek.test/f', { signal: ac.signal }), /fetch failed/);
-  const h = createFetch({ node: async () => new Response('x', { status: 503 }), tarayici: async () => { throw new Error('gitmemeli'); } }); assert.equal((await h('https://ornek.test/g')).status, 503);
-  assert.equal(agKodu(Object.assign(new TypeError('fetch failed'), { cause: new AggregateError([Object.assign(new Error('x'), { code: 'EHOSTUNREACH' })]) })), 'EHOSTUNREACH'); assert.equal(agKodu(null), '');
-});
-
-test('Bağlantı: adres başına bekleme süresi uzatılır', () => { const net = require('net'); agAyari(); assert.equal(net.getDefaultAutoSelectFamilyAttemptTimeout(), 2500); });
-
-test('Slayt görselleri: tek aksaklıkta yeniden dener, hatanın gerçek nedenini söyler', async () => {
-  const { createImages } = require('../core/images'), kay = new Map();
-  const store = { get: (k) => (kay.has(k) ? { exists: true, data: kay.get(k) } : { exists: false }), set: (k, v) => kay.set(k, v), del: (k) => kay.delete(k), list: () => [] };
-  const ai = { run: async ({ id }) => ({ value: /^gplan/.test(id) ? { slaytlar: [{ no: 1, madde: [], ara: ['Ankara Kalesi'] }] } : { sec: [{ slayt: 1, aday: [1], yazi: 'Ankara Kalesi' }] } }) };
-  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-  const SONUC = JSON.stringify({ query: { pages: [{ title: 'File:Ankara Kalesi.jpg', index: 1, imageinfo: [{ mime: 'image/jpeg', width: 1600, height: 1000, thumburl: 'https://upload.wikimedia.org/x.jpg', url: 'https://upload.wikimedia.org/x.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Ankara_Kalesi.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, License: { value: 'cc-by-sa-4.0' }, Artist: { value: 'A' }, ImageDescription: { value: 'Ankara Kalesi' } } }] }] } });
-  let ara, dosya; const mkI = (o) => { kay.clear(); return createImages({ dir: path.join(tmp(), 'g'), store, ai, tekrarMs: 1, ...o, fetchImpl: (u, x) => (String(u).startsWith('https://upload.') ? dosya(x) : ara(x)) }); };
-  const git = (im) => im.find({ id: 'konu', title: 'Ankara', slides: [{ key: 's1', t: 'Ankara Kalesi', b: ['Kale'] }] });
-  let k = 0; ara = async () => { if (!k++) throw agHata('ECONNRESET'); return new Response(SONUC); }; dosya = async () => new Response(PNG);
-  let r = await git(mkI()); assert.equal(k, 2); assert.equal(r.added, 1, 'bir kez kopan arama yeniden denenir');
-  ara = async () => { throw agHata('ETIMEDOUT'); }; await assert.rejects(git(mkI()), (e) => e.code === 'network' && /ulaşılamadı.*\(ETIMEDOUT\)/.test(e.message));
-  ara = async () => new Response('x', { status: 429 }); await assert.rejects(git(mkI()), (e) => e.code === 'rate_limited' && /İnternetinizde sorun yok/.test(e.message));
-  k = 0; ara = async () => { k++; return new Response('x', { status: 403 }); }; await assert.rejects(git(mkI()), (e) => e.code === 'provider_error' && /geri çevirdi \(403\)/.test(e.message)); assert.equal(k, 1, 'reddedilen istek yinelenmez');
-  ara = (x) => new Promise((_, no) => x.signal.addEventListener('abort', () => no(x.signal.reason))); await assert.rejects(git(mkI({ istekMs: 30 })), (e) => e.code === 'timeout' && /Bağlantı yavaş/.test(e.message));
-  ara = async () => new Response(SONUC); dosya = async () => { throw agHata('ETIMEDOUT'); }; await assert.rejects(git(mkI()), (e) => e.code === 'network');
 });

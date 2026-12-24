@@ -100,7 +100,7 @@
       else { var p = null; for (var i = 0; i < 40 && !(p = HX.prepState && HX.prepState()); i++) await new Promise(function (r) { setTimeout(r, 100); }); if (p && p.have >= p.total) ek('ok', 'Bütün sesler hazır (' + p.total + ' parça); internet kesilse de anlatım sürer.'); else ek('eksik', 'Sesler hazır değil' + (p ? ' (' + p.have + '/' + p.total + ')' : '') + '.', 'Yukarıdaki “Sesleri önceden hazırla” bölümünde “' + (p && p.have ? 'Devam et' : 'Şimdi hazırla') + '”ya basın.'); }
       // internet ve video
       var net = null; try { net = await call('diagRun', ['net', {}]); } catch (e) { net = null; }
-      var bag = !!net && net.status !== 'fail'; if (bag) ek('ok', 'İnternet bağlantısı var.'); else ek('eksik', 'İnternete ya da yapay zekâ sağlayıcısına ulaşılamadı.', 'Video internet ister. Bağlantıyı kontrol edin.');
+      var bag = !!net && net.status === 'ok'; if (bag) ek('ok', 'İnternet bağlantısı var.'); else ek('eksik', 'İnternete ya da yapay zekâ sağlayıcısına ulaşılamadı.', 'Video internet ister. Bağlantıyı kontrol edin.');
       var v = ($('vu') || {}).value || ''; v = v.trim();
       if (!v) ek('eksik', 'Video seçilmedi; video durağı atlanır.', '“En uygun videoyu uygulama bulsun”a basın ya da bağlantıyı yapıştırın.');
       else if (bag) { var c = null; try { c = (await call('videoCheck', [[v]]))[0]; } catch (e) { c = null; } if (c && c.ok) ek('ok', 'Video bulundu' + (c.title ? ': ' + c.title : '') + '.'); else if (c && c.ok === false) ek('eksik', /youtu\.?be/.test(v) ? 'Bu video artık yok, gizli ya da burada oynatılamıyor.' : 'Bu bağlantı YouTube videosu değil; seminer içinde oynamaz.', 'Başka bir video seçin.'); else ek('bilgi', 'Video denetlenemedi.', 'Başlamadan önce bir kez açıp bakın.'); }
@@ -157,8 +157,8 @@
       if (m.event === 'onError') son('Video burada oynatılamıyor; izlemek isterseniz “Bekle”ye basıp yeni sekmede açın.', 15);
     }
     window.addEventListener('message', al);
-    // Windows telefon internetinde yanlışlıkla “internet yok” diyebilir: hemen atlanmaz, 20 saniye oynatıcıdan haber beklenir.
-    iv = setInterval(function () { if (!f.isConnected || ++n > 40) { clearInterval(iv); if (f.isConnected && navigator.onLine === false) son('İnternet yok, video açılamıyor.', 10); return; } yolla({ event: 'listening', id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }); }, 500);
+    if (navigator.onLine === false) { son('İnternet yok, video açılamıyor.', 10); return; }
+    iv = setInterval(function () { if (!f.isConnected || ++n > 40) { clearInterval(iv); return; } yolla({ event: 'listening', id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); yolla({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }); }, 500);
   };
 
   // ---------- duyuru afişi ----------

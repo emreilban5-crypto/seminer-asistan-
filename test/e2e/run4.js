@@ -156,7 +156,7 @@ module.exports = async function (T) {
 
     // K5 internet yok: yapay zekâ adresine ulaşılamaz
     w.ai.fail = null; w.core.settings.patch({ baseUrl: { openai: 'http://127.0.0.1:9', gemini: w.mock.url } });
-    before = state(); await openSoy(); await regen(/Yapay zekâ sunucusuna ulaşılamadı/);
+    before = state(); await openSoy(); await regen(/İnternet bağlantısı kurulamadı/);
     ok('K5 internet yokken anlaşılır mesaj ve kuyruk durdu', !(await p.$('#jst')) && JSON.stringify(state()) === JSON.stringify(before), await txt(p, '#je'));
     w.core.settings.patch({ baseUrl: { openai: w.mock.url, gemini: w.mock.url } });
 

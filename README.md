@@ -69,8 +69,6 @@ Puan yalnızca doğru cevabı belli olan sorulardan gelir; tartışma puansızd�
 
 **Ücretsiz video araması:** Ücretsiz Gemini anahtarında web araması kapalıdır. Ayarlar’a ücretsiz bir YouTube Data API v3 anahtarı girilirse videolar doğrudan YouTube’da aranır (günde 100 arama).
 
-**Yavaş bağlantı (telefon interneti):** Bütün internet istekleri iki yoldan denenir. İlk yol bağlantıyı kuramazsa aynı istek tarayıcının ağ katmanından gönderilir; çalışan yol hatırlanır. Sunucuya ulaşmış bir istek ikinci kez gönderilmez. Görsel aramasında kopan istek bir kez yinelenir. İletiler gerçek nedeni ve kısa hata kodunu yazar; ayrıntı `gunluk.txt` dosyasındadır (yalnızca sunucu adı ve kod). İndirilen görseller ve sesler bilgisayarda durur, seminerde yeniden istenmez.
-
 **Sistem kontrolü:** *Ayarlar → Sistem kontrolü* uygulamanın çalışması için gereken her şeyi tek tek dener: anahtarlar, internet, metin ve ses tanıma modelleri, web araması, bulut sesi, YouTube, kayıt klasörü ve boş alan, cihazdaki Türkçe ses, mikrofon ve hoparlör. Sonuç sade Türkçe ile listelenir; bir sorun varsa yanında ne yapılacağı yazar. *Mikrofonu dene* ve *Hoparlörü dene* düğmeleri aygıtları sınar. *Raporu kopyala* anahtar içermeyen bir metin verir (destek istemek için paylaşılabilir). Kontrol sağlayıcıya birkaç küçük istek gönderir (toplam birkaç kuruş); anahtar yoksa hiçbir istek göndermez.
 
 **YouTube hatası 153:** Video “Hata 153” ya da “oynatılamıyor” derse *Ayarlar → Gelişmiş: YouTube videosu açılmıyorsa* bölümüne kurumunuzun `https://` ile başlayan bir adresini yazın (Referer). Bu ayar bu sürümde gerçek YouTube’a karşı denenmemiştir.

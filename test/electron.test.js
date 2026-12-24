@@ -47,7 +47,7 @@ function fakeElectron(over) {
   const mods = {
     app, BrowserWindow,
     ipcMain: { handle(ch, f) { rec.ipc[ch] = f; } },
-    session: { ...(over.ag ? { fromPartition: (p) => { rec.bolum = p; return { fetch: over.ag }; } } : {}), defaultSession: {
+    session: { defaultSession: {
       setPermissionRequestHandler(f) { rec.ses.req = f; }, setPermissionCheckHandler(f) { rec.ses.chk = f; },
       webRequest: { onBeforeSendHeaders(filter, f) { rec.ses.hdrFilter = filter; rec.ses.hdr = f; } },
     } },
@@ -415,15 +415,4 @@ test('kurum logosu masaüstü ve Başlat menüsü kısayoluna, pencereye uygulan
     assert.equal(get(desk).icon, ico);
     await h2.rec.ipc['seminer:rpc'](trustedEvent(h2.rec, h2.h), 'logoClear', []); assert.equal(get(desk).icon, exe); assert.ok(!fs.existsSync(ico));
   } finally { if (h2) await h2.h.close(); else await h.close(); if (old === undefined) delete process.env.PUBLIC; else process.env.PUBLIC = old; }
-});
-
-test('Node bağlantısı kurulamazsa istek ayrı, diske yazmayan ve çerez göndermeyen oturumdan geçer', async () => {
-  const git = []; const { h, rec } = await start({ ag: async (u, o) => { git.push([String(u), o.credentials]); return new Response('{}'); } });
-  try {
-    // kapatılmış bir kapı: Node yolu “bağlantı reddedildi” der, yedek yol yanıtlar
-    const s = net.createServer(); await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); const kapali = 'http://127.0.0.1:' + s.address().port; await new Promise((ok) => s.close(ok));
-    await rec.ipc['seminer:rpc'](trustedEvent(rec, h), 'settingsSet', [{ baseUrl: { openai: kapali, gemini: kapali } }]);
-    const r = await rec.ipc['seminer:rpc'](trustedEvent(rec, h), 'diagRun', ['net', {}]);
-    assert.equal(rec.bolum, 'ag', 'persist: ile başlamaz'); assert.ok(git.length >= 1 && git.every((x) => x[1] === 'omit')); assert.notEqual(r.value.status, 'fail'); assert.match(r.value.detail, /yedek bağlantı yolu/);
-  } finally { await h.close(); }
 });

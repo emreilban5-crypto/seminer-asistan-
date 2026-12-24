@@ -25,7 +25,7 @@ async function world(opts) {
   opts = opts || {};
   const mock = createMock(); await mock.listen();
   const dataDir = opts.dataDir || tmp();
-  const core = createCore({ dataDir, seedDir: opts.seed ? SEED : null, retryDelays: [1, 1], fetchImpl: (u, o) => (/^https:\/\/commons\.wikimedia\.org\//.test(String(u)) ? (opts.arsiv ? opts.arsiv() : Promise.resolve(new Response('{}'))) : fetch(String(u).replace('https://www.youtube.com', mock.url), o)), version: 'test' });
+  const core = createCore({ dataDir, seedDir: opts.seed ? SEED : null, retryDelays: [1, 1], fetchImpl: (u, o) => fetch(String(u).replace('https://www.youtube.com', mock.url), o), version: 'test' });
   if (opts.seed) core.applySeed();
   core.settings.patch({ baseUrl: { openai: mock.url, gemini: mock.url } });
   if (opts.gemini !== false) core.secrets.set('gemini', GKEY);
@@ -254,11 +254,6 @@ test('Sistem kontrolü: internet yoksa bağımlı denemeler atlanır; kayıt kla
   assert.equal((await core.rpc('diagRun', ['yok', {}])).error.code, 'bad_request');
   assert.equal((await core.rpc('diagRun', [5, {}])).error.code, 'bad_request');
   assert.equal((await core.rpc('diagRun', ['x'.repeat(30), {}])).error.code, 'bad_request');
-});
-
-test('Sistem kontrolü: yalnızca görsel arşivi kapalıysa “internet yok” denmez, diğer denemeler sürer', async () => {
-  const w = await world({ seed: true, arsiv: () => Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ETIMEDOUT' } })) }); okHandlers(w); w.core.secrets.set('openai', OKEY);
-  try { const r = await runAll(w.core); assert.equal(r.net.status, 'warn'); assert.match(r.net.detail, /sunucusuna ulaşıldı.*Görsel arşivine \(Wikimedia\) ulaşılamadı: ETIMEDOUT/); assert.match(r.net.hint, /kendi görselinizi/); assert.equal(r.text.status, 'ok'); } finally { await w.close(); }
 });
 
 test('Sistem kontrolü yardımcıları: sessiz WAV geçerli, anahtar maskeleme', () => {

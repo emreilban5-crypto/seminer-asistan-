@@ -58,13 +58,10 @@ async function run(E, opts) {
   app.on('before-quit', () => { try { if (stat) stat.close(); if (core) core.localTts.stop(); } catch (e) { /* kapanış */ } });
 
   await app.whenReady();
-  // Node bağlantıyı kuramazsa kullanılan ikinci yol: tarayıcının ağ katmanı. Ayrı, diske yazmayan bir oturumdur; çerez tutmaz.
-  let ag = null; try { ag = session.fromPartition ? session.fromPartition('ag') : null; } catch (e) { ag = null; }
   try {
     core = createCore({
       dataDir, seedDir: opts.seedDir || path.join(ROOT, 'seed'), version: app.getVersion(),
-      secretCrypto: makeSecretCrypto(safeStorage, platform), fetchImpl: opts.fetchImpl, log,
-      tarayiciFetch: ag && ag.fetch ? (u, o) => ag.fetch(u, { ...o, credentials: 'omit' }) : undefined,
+      secretCrypto: makeSecretCrypto(safeStorage, platform), fetchImpl: opts.fetchImpl,
     });
     core.applySeed();
     stat = createStaticServer({ root: opts.rendererDir || path.join(ROOT, 'renderer') });

@@ -4,7 +4,7 @@ const openai = require('./openai');
 const gemini = require('./gemini');
 const ttsLib = require('./tts');
 const { MODEL: LOCAL_MODEL, VOICES: LOCAL_VOICES } = require('../local-tts');
-const { ApiError, sleep, extractJson, linkedSignal, classifyHttp, agKodu } = require('./util');
+const { ApiError, sleep, extractJson, linkedSignal, classifyHttp } = require('./util');
 const { createModels } = require('./models');
 
 const PROVIDERS = { openai, gemini };
@@ -37,7 +37,7 @@ function createAI(deps) {
     } catch (e) {
       if (signalInfo.timedOut()) throw new ApiError('timeout', 'Yapay zekâ yanıtı zamanında gelmedi. Yeniden deneyin.');
       if (signalInfo.signal.aborted) throw new ApiError('cancelled', 'Durduruldu.');
-      const k = agKodu(e); throw new ApiError('network', 'Yapay zekâ sunucusuna ulaşılamadı. İnternetiniz kapalı ya da çok yavaş olabilir; kontrol edip yeniden deneyin.' + (k ? ' (' + k + ')' : ''), { detail: String(k || (e && e.message)).slice(0, 120) });
+      throw new ApiError('network', 'İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip yeniden deneyin.', { detail: String(e && (e.cause && e.cause.code || e.message)).slice(0, 120) });
     }
     let raw = '';
     try { raw = await res.text(); } catch (e) {

@@ -6,7 +6,6 @@ const crypto = require('crypto');
 const { createStore } = require('./store');
 const { createSettings, createSecrets, createLogo, PROVIDERS, KEY_NAMES } = require('./settings');
 const { createAI, PROVIDERS: AIP } = require('./ai');
-const { createFetch, agAyari } = require('./ai/util');
 const { checkVideos, searchVideos } = require('./video');
 const { webFacts, quickGate, gatePrompt, readGate, HELP } = require('./web-facts');
 const { createImages } = require('./images');
@@ -21,8 +20,7 @@ const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 // Söz verilen sürede çözülmezse yedek değerle sürer.
 function within(p, ms, late) { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late()), ms); })]).finally(() => clearTimeout(t)); }
 
-function createCore({ dataDir, seedDir, fetchImpl, tarayiciFetch, log, secretCrypto, retryDelays, version, localTtsOpts }) {
-  if (!fetchImpl) { agAyari(); fetchImpl = createFetch({ node: (u, o) => fetch(u, o), tarayici: tarayiciFetch, log }); }  // bütün internet istekleri buradan geçer
+function createCore({ dataDir, seedDir, fetchImpl, secretCrypto, retryDelays, version, localTtsOpts }) {
   const providerDefaults = Object.fromEntries(Object.entries(AIP).map(([k, v]) => [k, v.defaults]));
   kurtar(dataDir);  // yarım kalmış yedek yüklemesi varsa geri alınır
   const store = createStore({ dir: path.join(dataDir, 'kayit') });
@@ -36,7 +34,7 @@ function createCore({ dataDir, seedDir, fetchImpl, tarayiciFetch, log, secretCry
   const localTts = createLocalTts({ dir: path.join(dataDir, 'ses-modeli'), fetchImpl, ...(localTtsOpts || {}) });
   const ai = createAI({ fetchImpl, retryDelays, getSettings: () => settings.get(), getKey: (n) => secrets.get(n), ttsCache, localTts,
     loadModels: () => { const r = store.get('meta/modeller'); return r.exists ? r.data : null; }, saveModels: (o) => store.set('meta/modeller', o) });
-  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl, tekrarMs: retryDelays ? retryDelays[0] : undefined });
+  const images = createImages({ dir: path.join(dataDir, 'gorsel'), store, ai, fetchImpl });
   const fotolar = createImages({ dir: path.join(dataDir, 'rapor'), store, coll: 'rapor' });  // faaliyet raporu fotoğrafları: yalnızca bu bilgisayarda
   const raporNo = (id, key) => { if (typeof id !== 'string' || !/^k[0-9a-z-]{4,40}$/.test(id) || (key !== undefined && !/^[1-4]$/.test(String(key)))) throw Object.assign(new Error('Geçersiz rapor.'), { code: 'bad_request' }); };
   const donem = createDonem({ store, images, fotolar }), yedek = createYedek({ dataDir, store, version });
